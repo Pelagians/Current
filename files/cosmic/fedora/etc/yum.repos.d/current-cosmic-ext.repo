@@ -5,4 +5,4 @@ enabled=1
 gpgcheck=1
 gpgkey=https://download.copr.fedorainfracloud.org/results/ligenix/cosmic-ext/pubkey.gpg
 # Fedora supplies the COSMIC session and core apps.
-includepkgs=cosmic-ext-*,inputplumber
+includepkgs=cosmic-ext-*,inputplumber,cosmic-viewer
