@@ -87,3 +87,10 @@ modules:
           find /usr/share/wayland-sessions -maxdepth 1 -type f -iname '*cosmic*.desktop' | grep -q .; \
           find /usr/lib /usr/lib64 -path '*/security/pam_gnome_keyring.so' -type f | grep -q .; \
           /usr/libexec/current-workstation-dm-apply --check cosmic
+      - >-
+        RUN set -eux;
+        mkdir -p /usr/share/current/manifests;
+        rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n'
+        | sort > /usr/share/current/manifests/cosmic-rpms.tsv;
+        grep -E '^(cosmic-|pop-launcher|xdg-desktop-portal-cosmic)'
+        /usr/share/current/manifests/cosmic-rpms.tsv
