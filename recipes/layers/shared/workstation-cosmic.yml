@@ -32,8 +32,8 @@ modules:
         - cosmic-icon-theme
         - cosmic-initial-setup
         - cosmic-greeter
-+       - cosmic-viewer
-+       - cosmic-osk
+        - cosmic-viewer
+        - cosmic-osk
         - greetd
         - adw-gtk3-theme
         - cosmic-config-fedora
@@ -49,8 +49,8 @@ modules:
         - cosmic-ext-storage
         - cosmic-ext-examine
         - cosmic-ext-applet-places-menu
-+       - cosmic-ext-applet-external-monitor-brightness
-+       - cosmic-ext-applet-trash
+        - cosmic-ext-applet-external-monitor-brightness
+        - cosmic-ext-applet-trash
         - gvfs-nfs
         - pipewire-v4l2
         - inputplumber
