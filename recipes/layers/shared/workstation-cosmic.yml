@@ -49,6 +49,8 @@ modules:
         - cosmic-ext-storage
         - cosmic-ext-examine
         - cosmic-ext-applet-places-menu
++       - cosmic-ext-applet-external-monitor-brightness
++       - cosmic-ext-applet-trash
         - gvfs-nfs
         - pipewire-v4l2
         - inputplumber
