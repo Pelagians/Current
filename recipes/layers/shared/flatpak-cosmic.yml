@@ -24,6 +24,9 @@ modules:
           url: https://apt.pop-os.org/cosmic/cosmic.flatpakrepo
           name: cosmic
           title: COSMIC (system)
+        install:
+          - dev.edfloreshz.Calculator
+          - io.github.cosmic_utils.camera
 
   - type: default-flatpaks
     configurations:
