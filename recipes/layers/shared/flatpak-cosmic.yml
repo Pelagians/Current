@@ -16,6 +16,7 @@ modules:
       - >-
         RUN set -eux;           rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-cosmic xdg-desktop-portal-gtk gnome-keyring >/dev/null;           test -f /usr/share/xdg-desktop-portal/cosmic-portals.conf;           grep -q '^default=cosmic;gtk;' /usr/share/xdg-desktop-portal/cosmic-portals.conf;           grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/cosmic-portals.conf
 
+
   - type: default-flatpaks
     configurations:
       - scope: system
@@ -24,15 +25,21 @@ modules:
           url: https://apt.pop-os.org/cosmic/cosmic.flatpakrepo
           name: cosmic
           title: COSMIC (system)
-        install:
-          - dev.edfloreshz.Calculator
-          - io.github.cosmic_utils.camera
 
-  - type: default-flatpaks
-    configurations:
       - scope: user
         notify: false
         repo:
           url: https://apt.pop-os.org/cosmic/cosmic.flatpakrepo
           name: cosmic
           title: COSMIC (user)
+
+      - scope: system
+        notify: false
+        repo:
+          url: https://dl.flathub.org/repo/flathub.flatpakrepo
+          name: org-system
+          title: Flathub (system, managed)
+        install:
+          - dev.edfloreshz.Calculator
+          - io.github.cosmic_utils.camera
+
