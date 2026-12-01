@@ -79,7 +79,8 @@ modules:
           command -v cosmic-store >/dev/null; \
           command -v cosmic-ext-storage >/dev/null; \
           test -f /usr/share/applications/com.cosmic.ext.Storage.desktop; \
-          rpm -q cosmic-edit cosmic-idle cosmic-monitor cosmic-player; \
+          command -v cosmic-viewer >/dev/null; \
+          rpm -q cosmic-edit cosmic-idle cosmic-monitor cosmic-player cosmic-viewer cosmic-osk; \
           command -v cosmic-greeter-start >/dev/null; \
           command -v cosmic-greeter-daemon >/dev/null; \
           command -v gnome-keyring-daemon >/dev/null; \
