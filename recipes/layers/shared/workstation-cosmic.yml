@@ -32,6 +32,8 @@ modules:
         - cosmic-icon-theme
         - cosmic-initial-setup
         - cosmic-greeter
++       - cosmic-viewer
++       - cosmic-osk
         - greetd
         - adw-gtk3-theme
         - cosmic-config-fedora
