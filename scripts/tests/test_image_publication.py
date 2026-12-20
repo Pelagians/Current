@@ -86,7 +86,7 @@ class Publication(unittest.TestCase):
         with patch.object(pub, 'run', self.fake_registry()), redirect_stdout(io.StringIO()):
             pub.publish(self.directory)
         updates = self.mutable_updates()
-        self.assertEqual(len(updates), 90)
+        self.assertEqual(len(updates), 120)
         promoted = {tag: c[-1] for c in updates for tag in self.tags(c)}
         self.assertEqual(sum(len(self.tags(c)) for c in updates), len(promoted))
         expected_tags, native_refs = set(), set()
@@ -110,10 +110,10 @@ class Publication(unittest.TestCase):
             if any('-arm64:' in tag or tag.endswith(('-amd64', '-arm64')) for tag in self.tags(call)):
                 self.assertIn('--prefer-index=false', call)
         first = self.calls.index(updates[0])
-        self.assertEqual(sum(c[:2] == ('cosign', 'verify') for c in self.calls[:first]), 90)
+        self.assertEqual(sum(c[:2] == ('cosign', 'verify') for c in self.calls[:first]), 120)
         signed = {c[-1] for c in self.calls[:first] if c[:2] == ('cosign', 'sign')}
         verified = {c[-1] for c in self.calls[:first] if c[:2] == ('cosign', 'verify')}
-        self.assertEqual(len(signed), 45)  # 24 new indexes and 21 repository-local aliases.
+        self.assertEqual(len(signed), 60)  # 32 new indexes and 28 repository-local aliases.
         self.assertFalse(signed & native_refs)
         self.assertEqual(verified, signed | native_refs)
         self.assertEqual(set(promoted.values()), verified)
@@ -133,9 +133,12 @@ class Publication(unittest.TestCase):
         self.assertFalse(self.mutable_updates())
 
     def test_missing_wrong_attempt_duplicate_and_invalid_digest_stop_before_registry_calls(self):
+        # Use a dual-architecture family so a mismatched version exercises the index check.
+        index = next(i for i, row in enumerate(self.rows, 1) if row['image'] == 'alma10-server')
+        path = self.directory / f'{index}.json'
+        original = path.read_text()
         for change in ('missing', 'attempt', 'future_attempt', 'run_id', 'duplicate', 'digest', 'version'):
             with self.subTest(change=change):
-                path = self.directory / ('4.json' if change == 'version' else '1.json'); original = path.read_text()
                 value = json.loads(original)
                 if change == 'missing': path.unlink()
                 elif change == 'duplicate': (self.directory / 'duplicate.json').write_text(original)
@@ -184,6 +187,7 @@ class Publication(unittest.TestCase):
             pub.publish(self.directory)
         targets = [tag for c in self.mutable_updates() for tag in self.tags(c)]
         self.assertIn('ghcr.io/pelagians/fedora-gnome-arm64:pr-28-44', targets)
+        self.assertIn('ghcr.io/pelagians/alma10-kde:pr-28', targets)
         self.assertFalse(any(':latest' in tag for tag in targets))
 
     def test_native_recipe_uses_unique_staging_tag_and_source_labels(self):

@@ -24,7 +24,7 @@ python3 scripts/tests/test_runtime_workstation_dm.py
 
 The reconciliation cases use temporary roots, real offline `systemctl`, and native systemd dependency
 verification. They never start/stop the runner's display manager. Workstation
-image layers also call the installed helper's `--check gnome|cosmic` mode to
+image layers also call the installed helper's `--check gnome|cosmic|kde` mode to
 validate native service/config/session and helper/generator/service contracts.
 Booted tests remain required by [workstation rebase qualification](workstation-rebase-qualification.md).
 

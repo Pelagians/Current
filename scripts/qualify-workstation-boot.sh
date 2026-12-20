@@ -6,6 +6,7 @@ marker=/usr/share/current/workstation/desktop.env
 case "$(cat "$marker")" in
   CURRENT_DESKTOP=gnome) selected=gdm.service; desktop=GNOME ;;
   CURRENT_DESKTOP=cosmic) selected=cosmic-greeter.service; desktop=COSMIC ;;
+  CURRENT_DESKTOP=kde) selected=sddm.service; desktop=KDE ;;
   *) printf 'Invalid workstation marker\n' >&2; exit 1 ;;
 esac
 [[ ! -e /etc/current/workstation-dm-unmanaged ]] || { echo 'Ownership is opted out' >&2; exit 1; }
@@ -16,7 +17,7 @@ systemctl is-active --quiet current-workstation-dm-apply.service
 systemctl is-active --quiet "$selected"
 [[ "$(readlink -f /etc/systemd/system/display-manager.service)" == "/usr/lib/systemd/system/$selected" ]]
 readlink -f /etc/systemd/system/display-manager.service
-for unit in gdm.service cosmic-greeter.service greetd.service; do
+for unit in gdm.service cosmic-greeter.service greetd.service sddm.service; do
   state="$(systemctl is-enabled "$unit" 2>&1)" || :
   printf '%s: %s\n' "$unit" "$state"
   if [[ "$unit" != "$selected" ]]; then

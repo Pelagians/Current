@@ -1,8 +1,7 @@
 modules:
   # Shared workstation substrate used by every workstation image.
   # Keep distro-specific workstation drift in the distro workstation layers and
-  # DE-specific session logic in `workstation-gnome.yml` and
-  # `workstation-cosmic.yml`.
+  # session logic in the matching desktop layer.
   - type: dnf
     remove:
       packages:

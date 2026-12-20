@@ -11,7 +11,8 @@ REPO = Path(__file__).resolve().parents[2]
 PAYLOAD = REPO / "files/workstation/shared"
 HELPER = PAYLOAD / "usr/libexec/current-workstation-dm-apply"
 FIXTURES = Path(__file__).parent / "fixtures/workstation"
-UNITS = ("gdm.service", "cosmic-greeter.service", "greetd.service")
+DESKTOPS = {"gnome": "gdm.service", "cosmic": "cosmic-greeter.service", "kde": "sddm.service"}
+UNITS = (*DESKTOPS.values(), "greetd.service")
 
 
 class Reconciliation(unittest.TestCase):
@@ -26,7 +27,8 @@ class Reconciliation(unittest.TestCase):
             (self.root / path).mkdir(parents=True, exist_ok=True)
         for unit in UNITS + ("graphical.target",):
             shutil.copyfile(FIXTURES / unit, self.root / "usr/lib/systemd/system" / unit)
-        for binary in ("gdm", "gnome-session", "greetd", "start-cosmic", "cosmic-comp",
+        for binary in ("sddm", "kwin_wayland", "startplasma-wayland",
+                       "gdm", "gnome-session", "greetd", "start-cosmic", "cosmic-comp",
                        "cosmic-greeter-start", "cosmic-greeter-daemon"):
             self.write("usr/bin/" + binary, "#!/bin/sh\nexit 0\n", executable=True)
         self.write("etc/gdm/custom.conf", "[daemon]\n")
@@ -37,6 +39,12 @@ class Reconciliation(unittest.TestCase):
             self.write(f"usr/share/wayland-sessions/{desktop}.desktop",
                        f"[Desktop Entry]\nName={desktop.upper()}\n"
                        f"Exec=/usr/bin/{binary}\nDesktopNames={desktop.upper()}\n")
+        self.write("usr/libexec/plasma-dbus-run-session-if-needed", "#!/bin/sh\nexit 0\n", executable=True)
+        self.write("etc/pam.d/sddm", "auth substack password-auth\n")
+        self.write("usr/lib/sddm/sddm.conf.d/plasma-wayland.conf", "[General]\nDisplayServer=wayland\n")
+        self.write("usr/share/wayland-sessions/plasma.desktop",
+                   "[Desktop Entry]\nDesktopNames=KDE\nTryExec=/usr/bin/startplasma-wayland\n"
+                   "Exec=/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland\n")
         # Forward only explicit --root operations to the real systemctl. Any
         # accidental start/stop/reload or host operation is a test failure.
         self.write("mock-bin/systemctl", """#!/usr/bin/env bash
@@ -106,8 +114,7 @@ fi
     def test_generated_selected_unit_does_not_break_persistent_enable(self):
         # Reproduce the boot failure: generator.early links the selected unit,
         # so systemctl --root enable <unit-name> treats it as a linked unit.
-        for desktop, unit in (("gnome", "gdm.service"),
-                              ("cosmic", "cosmic-greeter.service")):
+        for desktop, unit in DESKTOPS.items():
             with self.subTest(desktop=desktop):
                 self.marker(desktop)
                 early = self.root / "run/systemd/generator.early"
@@ -144,6 +151,24 @@ fi
                 self.run_helper("--check", "gnome")
                 self.run_helper()
                 self.assert_owner("gdm.service")
+
+    def test_kde_requires_native_wayland_login_before_replacing_gdm(self):
+        self.run_helper()
+        self.marker("kde")
+        for path in ("etc/pam.d/sddm", "usr/lib/sddm/sddm.conf.d/plasma-wayland.conf",
+                     "usr/bin/sddm", "usr/bin/kwin_wayland", "usr/bin/startplasma-wayland",
+                     "usr/libexec/plasma-dbus-run-session-if-needed"):
+            with self.subTest(path=path):
+                file = self.root / path
+                saved = file.rename(file.with_suffix(".saved"))
+                before = self.state()
+                self.run_helper(success=False)
+                self.assertEqual(before, self.state())
+                saved.rename(file)
+        session = self.root / "usr/share/wayland-sessions/plasma.desktop"
+        session.write_text(session.read_text().replace("startplasma-wayland", "startplasma-x11"))
+        self.assertIn("invalid Plasma Wayland session", self.run_helper(success=False))
+        self.assert_owner("gdm.service")
 
     def test_cosmic_selects_native_greeter_with_vendor_pam(self):
         self.marker("cosmic")
@@ -183,7 +208,7 @@ fi
         self.assertEqual(before, self.state())
 
     def test_selected_masks_are_removed(self):
-        for desktop, unit in (("gnome", "gdm.service"), ("cosmic", "cosmic-greeter.service")):
+        for desktop, unit in DESKTOPS.items():
             with self.subTest(desktop=desktop):
                 self.marker(desktop)
                 self.link(unit, "/dev/null")
@@ -193,7 +218,7 @@ fi
                 self.assert_owner(unit)
 
     def test_managed_selected_unit_links_and_relative_aliases_are_reconciled(self):
-        for desktop, unit in (("gnome", "gdm.service"), ("cosmic", "cosmic-greeter.service")):
+        for desktop, unit in DESKTOPS.items():
             self.marker(desktop)
             for target in ("/usr/lib/systemd/system/" + unit,
                            "/usr/lib/systemd/system/greetd.service", "greetd.service"):
@@ -206,12 +231,12 @@ fi
 
     def test_competitors_and_absent_package_links_are_disabled(self):
         for target in ("graphical.target", "multi-user.target"):
-            for unit in ("cosmic-greeter.service", "greetd.service"):
+            for unit in set(UNITS) - {"gdm.service"}:
                 self.link(f"{target}.wants/{unit}", "/usr/lib/systemd/system/" + unit)
         (self.root / "usr/lib/systemd/system/greetd.service").unlink()
         self.run_helper()
         for target in ("graphical.target", "multi-user.target"):
-            for unit in ("cosmic-greeter.service", "greetd.service"):
+            for unit in set(UNITS) - {"gdm.service"}:
                 self.assertFalse((self.system / f"{target}.wants/{unit}").is_symlink())
 
     def test_wrong_dangling_and_masked_aliases_are_repaired(self):
@@ -241,7 +266,7 @@ fi
 
     def test_invalid_marker_preserves_state_and_is_not_executed(self):
         self.link("display-manager.service", "/usr/lib/systemd/system/gdm.service")
-        for value in ("", "kde", f"$(touch {self.root}/executed)"):
+        for value in ("", "unknown", f"$(touch {self.root}/executed)"):
             self.marker(value)
             before = self.state()
             self.assertIn("invalid CURRENT_DESKTOP", self.run_helper(success=False))
@@ -298,8 +323,9 @@ fi
         self.write("var/home/operator/.config/preference", "keep me\n")
         self.write("var/lib/AccountsService/users/operator", "[User]\nSession=gnome\n")
         self.write("var/lib/cosmic-greeter/.config/cosmic/com.system76.CosmicGreeter/v1/users", "remember COSMIC\n")
-        for desktop, unit in (("gnome", "gdm.service"), ("cosmic", "cosmic-greeter.service"),
-                              ("gnome", "gdm.service"), ("cosmic", "cosmic-greeter.service")):
+        self.write("var/lib/sddm/state.conf", "[Last]\nSession=plasma.desktop\n")
+        for desktop in ("gnome", "cosmic", "gnome", "kde", "cosmic", "kde", "gnome"):
+            unit = DESKTOPS[desktop]
             self.marker(desktop)
             self.link(unit, "/dev/null")
             self.run_helper()
@@ -308,6 +334,7 @@ fi
             self.run_helper()
             self.assertEqual(before, self.state())
         self.assertEqual((self.root / "var/home/operator/.config/preference").read_text(), "keep me\n")
+        self.assertIn("Session=plasma.desktop", (self.root / "var/lib/sddm/state.conf").read_text())
         self.assertIn("Session=gnome", (self.root / "var/lib/AccountsService/users/operator").read_text())
 
     def test_opt_out_preserves_everything_and_generates_nothing(self):
@@ -325,7 +352,7 @@ fi
         self.link("unrelated.service", "/dev/null")
         self.run_helper()
         self.assertEqual(os.readlink(self.system / "unrelated.service"), "/dev/null")
-        self.link("display-manager.service", "/usr/lib/systemd/system/sddm.service")
+        self.link("display-manager.service", "/usr/lib/systemd/system/lightdm.service")
         before = self.state()
         self.assertIn("administrator alias", self.run_helper(success=False))
         self.assertEqual(before, self.state())
@@ -340,7 +367,7 @@ fi
         self.assertEqual(before, self.state())
 
     def test_generator_selects_before_retained_state_and_gates_start(self):
-        for desktop, unit in (("gnome", "gdm.service"), ("cosmic", "cosmic-greeter.service")):
+        for desktop, unit in DESKTOPS.items():
             self.marker(desktop)
             self.link(unit, "/dev/null")
             self.link("display-manager.service", "/usr/lib/systemd/system/greetd.service")
@@ -357,7 +384,7 @@ fi
             self.assertIn("After=current-workstation-dm-apply.service", dropin)
 
     def test_build_checks_validate_expected_family_and_wiring(self):
-        for desktop in ("gnome", "cosmic"):
+        for desktop in DESKTOPS:
             self.marker(desktop)
             before = self.state()
             self.run_helper("--check", desktop)
@@ -365,7 +392,7 @@ fi
             self.assertIn("expected desktop", self.run_helper("--check", "other", success=False))
         service = self.root / "usr/lib/systemd/system/current-workstation-dm-apply.service"
         service.write_text(service.read_text().replace("RemainAfterExit=yes", "RemainAfterExit=no"))
-        self.assertIn("ordering contract", self.run_helper("--check", "cosmic", success=False))
+        self.assertIn("ordering contract", self.run_helper("--check", "kde", success=False))
 
     def test_real_systemd_dependency_graph_has_no_cycle(self):
         # Keep native DM/graphical units, with minimal dependency services for an
@@ -382,7 +409,7 @@ fi
         self.link("multi-user.target.wants/current-workstation-dm-apply.service",
                   "/usr/lib/systemd/system/current-workstation-dm-apply.service")
         self.write("etc/os-release", "ID=fedora\n")
-        for desktop in ("gnome", "cosmic"):
+        for desktop in DESKTOPS:
             self.marker(desktop)
             early = self.root / f"verify-{desktop}"
             self.run_helper("--generate", self.root / "normal", early, self.root / "late")

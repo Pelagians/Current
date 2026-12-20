@@ -4,7 +4,7 @@ set -euo pipefail
 # Tests source this file and set root_dir; production always uses the host root.
 root_dir=""
 desktop_env_file="/usr/share/current/workstation/desktop.env"
-managed_units=(gdm.service cosmic-greeter.service greetd.service)
+managed_units=(gdm.service cosmic-greeter.service greetd.service sddm.service)
 
 log() {
   printf 'current-workstation-dm-apply: %s\n' "$*" >&2
@@ -32,7 +32,8 @@ validate_destination() {
   case "$(cat "$marker")" in
     CURRENT_DESKTOP=gnome) desktop=gnome; selected=gdm.service; session=gnome.desktop ;;
     CURRENT_DESKTOP=cosmic) desktop=cosmic; selected=cosmic-greeter.service; session=cosmic.desktop ;;
-    *) fail "invalid CURRENT_DESKTOP in $marker (expected gnome or cosmic)"; return 1 ;;
+    CURRENT_DESKTOP=kde) desktop=kde; selected=sddm.service; session=plasma.desktop ;;
+    *) fail "invalid CURRENT_DESKTOP in $marker (expected gnome, cosmic or kde)"; return 1 ;;
   esac
   vendor_unit="${root_dir}/usr/lib/systemd/system/${selected}"
   [[ -f "$vendor_unit" ]] || { fail "missing destination unit: $selected ($vendor_unit)"; return 1; }
@@ -70,6 +71,20 @@ validate_destination() {
     for exec_value in greetd cosmic-greeter-start cosmic-greeter-daemon cosmic-comp; do
       [[ -x "${root_dir}/usr/bin/$exec_value" ]] || { fail "missing COSMIC executable: $exec_value"; return 1; }
     done
+  elif [[ "$selected" == sddm.service ]]; then
+    executable=/usr/bin/startplasma-wayland
+    [[ "$(config_value "$vendor_unit" Service ExecStart)" == /usr/bin/sddm &&
+       -x "${root_dir}/usr/bin/sddm" ]] || {
+      fail "invalid SDDM executable or ExecStart"; return 1;
+    }
+    [[ -r "${root_dir}/etc/pam.d/sddm" || -r "${root_dir}/usr/lib/pam.d/sddm" ]] || {
+      fail "missing SDDM PAM stack"; return 1;
+    }
+    local greeter="${root_dir}/usr/lib/sddm/sddm.conf.d/plasma-wayland.conf"
+    [[ -r "$greeter" && "$(config_value "$greeter" General DisplayServer)" == wayland &&
+       -x "${root_dir}/usr/bin/kwin_wayland" ]] || {
+      fail "missing SDDM Wayland configuration or compositor"; return 1;
+    }
   else
     # Fedora installs /usr/bin/gdm; Alma 9/10 install /usr/sbin/gdm.
     exec_value="$(config_value "$vendor_unit" Service ExecStart)"
@@ -83,6 +98,14 @@ validate_destination() {
     }
   fi
   exec_value="$(config_value "$session_file" 'Desktop Entry' Exec)"
+  if [[ "$desktop" == kde ]]; then
+    local wrapper=/usr/libexec/plasma-dbus-run-session-if-needed
+    [[ "$exec_value" == "$wrapper $executable" && -x "${root_dir}$wrapper" &&
+       "$(config_value "$session_file" 'Desktop Entry' TryExec)" == "$executable" ]] || {
+      fail "invalid Plasma Wayland session: $session_file ($exec_value)"; return 1;
+    }
+    exec_value="$executable"
+  fi
   # Alma 9's GNOME entry uses a PATH-resolved gnome-session command.
   if [[ "$desktop" == gnome && "${exec_value%% *}" == gnome-session ]]; then
     exec_value="/usr/bin/$exec_value"

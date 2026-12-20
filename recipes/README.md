@@ -15,6 +15,10 @@ recipes/images/
       alma9/
       alma10/
       fedora/
+    kde/
+      alma9/
+      alma10/
+      fedora/
   server/
     alma9/
     alma10/
@@ -28,7 +32,7 @@ See [ARM candidate status](../docs/maintainers/arm-image-lanes.md).
 
 - `workstation` is the flagship desktop role.
 - `server` is the headless admin/operator role.
-- GNOME and COSMIC are workstation environments under the workstation role.
+- GNOME, COSMIC and KDE Plasma are workstation environments under the workstation role.
 
 Supported published tags are short and come from the shipped image matrix rather than from the internal filenames.
 

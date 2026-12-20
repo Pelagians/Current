@@ -1,0 +1,16 @@
+modules:
+  # Use the packaged KDE portal selection and its GTK settings fallback.
+  # The shared base supplies the complete managed app list for KDE.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - xdg-desktop-portal-kde
+        - xdg-desktop-portal-gtk
+
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eu;
+        test -f /usr/share/xdg-desktop-portal/portals/kde.portal;
+        grep -Eq '^default=kde;?$' /usr/share/xdg-desktop-portal/kde-portals.conf

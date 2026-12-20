@@ -1,0 +1,48 @@
+modules:
+  # Keep the desktop and its controls explicit. Dolphin and the version-specific
+  # Konsole are the only standalone KDE apps selected for the workstation.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - sddm
+        - sddm-wayland-plasma
+        - sddm-breeze
+        - plasma-workspace
+        - plasma-desktop
+        - plasma-systemsettings
+        - plasma-milou
+        - plasma-breeze
+        - breeze-icon-theme
+        - xorg-x11-server-Xwayland
+        - kscreen
+        - powerdevil
+        - polkit-kde
+        - pam-kwallet
+        - plasma-nm
+        - plasma-nm-openconnect
+        - plasma-nm-openvpn
+        - plasma-pa
+        - bluedevil
+        - kio-extras
+        - kio-fuse
+        - dolphin
+
+  - type: files
+    files:
+      - source: kde/shared
+        destination: /
+
+  - from-file: layers/shared/flatpak-kde.yml
+
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eu;
+        for binary in plasmashell kwin_wayland dolphin konsole; do
+        command -v "$binary" >/dev/null;
+        done;
+        for app in ark elisa gwenview kate kcalc kmail okular plasma-discover; do
+        if rpm -q --quiet "$app"; then echo "Unexpected KDE app $app" >&2; exit 1; fi;
+        done;
+        /usr/libexec/current-workstation-dm-apply --check kde

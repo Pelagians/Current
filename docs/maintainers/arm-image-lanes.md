@@ -5,20 +5,20 @@ The architecture split happens before the server/workstation split in CI.
 The reusable workflow expands each architecture's server and workstation rows
 from the single shipped TSV manifest. x64 uses `ubuntu-latest`; ARM64 uses
 `ubuntu-24.04-arm`. Builds run natively, with an explicit `platforms` entry in
-every recipe. There are 24 shared recipes for 45 native builds. CI passes exactly
+every recipe. There are 32 shared recipes for 60 native builds. CI passes exactly
 one `--platform` to each native build, avoiding cross-CPU emulation. Public tags
 are assembled after both architecture workflows succeed; see
 [multi-architecture publishing](image-publishing.md). Existing `-arm64` references
 remain compatibility aliases.
 
-The manifest includes 21 ARM and 24 x64 candidates (45 total). Each row below provides server, GNOME
-and COSMIC recipes, reusing the existing role, desktop and bootc layers:
+The manifest includes 28 ARM and 32 x64 candidates (60 total). Each row below provides
+server, GNOME, COSMIC and KDE recipes, reusing the existing role, desktop and bootc layers:
 
 | Distro | ARM driver lanes | Candidate count |
 | --- | --- | --- |
-| Alma 9 | standard, NVIDIA open | 6 |
-| Alma 10 | standard, NVIDIA open | 6 |
-| Fedora | standard, NVIDIA open, NVIDIA 580 | 9 |
+| Alma 9 | standard, NVIDIA open | 8 |
+| Alma 10 | standard, NVIDIA open | 8 |
+| Fedora | standard, NVIDIA open, NVIDIA 580 | 12 |
 
 Driver support requires package builds and hardware qualification. These are generic aarch64
 bootc/UEFI candidates; they do not provide an Apple Silicon/Asahi hardware port
@@ -97,9 +97,9 @@ all other dependencies come from the image's normal repositories. No repository
 configuration persists. This additional EL9 source remains experimental and
 needs production-source and boot qualification alongside Alma's devel packages.
 
-The remaining image-count asymmetry is Alma 9 proprietary R580: three x64
+The remaining image-count asymmetry is Alma 9 proprietary R580. Four x64
 images have no equivalent prebuilt ARM module-stream contract. ROCm's unavailable
-ARM package set is another package-level difference. Server, GNOME and COSMIC
+ARM package set is another package-level difference. Server, GNOME, COSMIC and KDE
 are otherwise represented for every included distro/driver lane.
 
 Workstation CI builds retry once after a 30-second delay when a first build fails.
@@ -147,9 +147,9 @@ bluebuild generate --platform linux/arm64 recipes/images/server/fedora/server.ym
 bluebuild build --platform linux/arm64 --no-sign recipes/images/server/fedora/server.yml
 ```
 
-The ten architecture tests exercise the actual rebase shell with isolated curl,
+The architecture tests exercise the actual rebase shell with isolated curl,
 fzf, uname and sudo stubs, including rejection of mismatched image names and
-selection of all three Fedora ARM R580 references, plus matrix validation,
+selection of all four Fedora ARM R580 references, plus matrix validation,
 role/architecture filtering and the CUDA repository bootstrap with isolated
 curl/dnf/uname stubs.
 The workstation helper's separate tests are architecture independent.

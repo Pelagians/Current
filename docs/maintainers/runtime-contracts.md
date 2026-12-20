@@ -105,12 +105,13 @@ Workstation images are the operator desktop and laptop lane. They should remain 
 
 ## Workstation environment contract
 
-GNOME and COSMIC are workstation-environment implementations.
+GNOME, COSMIC and KDE Plasma are workstation-environment implementations.
 
 - `workstation-gnome.yml` owns GNOME session, extension, and Software integration behavior; `flatpak-gnome.yml` owns GNOME portal selection and GNOME-specific Flatpaks.
 - `workstation-gnome-modern.yml` owns the extra GNOME app delta shared by the Alma 10 and Fedora lanes.
 - `workstation-cosmic.yml` owns common COSMIC session, greeter, and validation; `flatpak-cosmic.yml` owns COSMIC portal selection and COSMIC Flatpak remotes; `alma/cosmic.yml` and `fedora/cosmic.yml` own distro source/config drift.
-- `files/gnome/shared/usr/share/current/workstation/desktop.env` and `files/cosmic/shared/usr/share/current/workstation/desktop.env` are the family markers consumed by the shared DM helper.
+- `workstation-kde.yml` owns Plasma, SDDM and session validation. `flatpak-kde.yml` checks the packaged portal configuration.
+- The shared display manager helper reads the marker from `files/<desktop>/shared/usr/share/current/workstation/desktop.env`.
 
 ## NVIDIA contract
 

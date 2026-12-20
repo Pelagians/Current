@@ -30,6 +30,7 @@ flatpak-portal-status:
     systemctl --user --no-pager status \
       xdg-desktop-portal-gnome.service \
       xdg-desktop-portal-cosmic.service \
+      plasma-xdg-desktop-portal-kde.service \
       xdg-desktop-portal-gtk.service 2>/dev/null || true
 
 # Update User Flatpaks, Homebrew, and Distrobox Containers

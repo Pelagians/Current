@@ -1,6 +1,6 @@
 # workstation/shared/
 
-This tree contains DE-agnostic workstation payloads shared by GNOME and COSMIC.
+This tree contains DE-agnostic workstation payloads shared by GNOME, COSMIC and KDE Plasma.
 
 It now focuses on workstation behavior that is truly about the workstation role itself.
 
@@ -8,7 +8,7 @@ It now focuses on workstation behavior that is truly about the workstation role 
 
 - the shared display-manager reconciliation unit and helper
 - shared tmpfiles/relabel snippets for workstation runtime state
-- workstation-wide payloads that are not specific to GNOME or COSMIC
+- workstation-wide payloads that are independent of the desktop
 
 Flatpak governance payloads live under `files/flatpak/base/`, which keeps app policy separate from workstation-session behavior.
 
