@@ -49,9 +49,18 @@ cleanup_build_packages() {
   [[ "$(rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')" == "$kernel_version" ]]
   verify_modules
   if [[ "${CURRENT_NVIDIA_VARIANT}" == open ]]; then
-    rpm -q cuda cuda-devel cuda-nvcc cuda-gcc
+    rpm -q cuda cuda-devel cuda-nvcc
     test -x /usr/bin/nvcc
     /usr/bin/nvcc --version
+    # Fedora 45 can use system GCC without a separate cuda-gcc RPM.
+    # Compile without a GPU to verify the retained headers and host compiler.
+    local probe
+    probe="$(mktemp -d)"
+    echo '__global__ void probe() {}' > "$probe/check.cu"
+    /usr/bin/nvcc -c "$probe/check.cu" -o "$probe/check.o"
+    test -s "$probe/check.o"
+    rm -f "$probe/check.cu" "$probe/check.o"
+    rmdir "$probe"
   fi
 }
 
