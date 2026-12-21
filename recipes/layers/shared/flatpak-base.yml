@@ -43,6 +43,7 @@ modules:
           - io.github.dvlv.boxbuddyrs
           - io.github.flattool.Warehouse
           - it.mijorus.gearlever
+          - org.gnome.DejaDup
           - org.gnome.Firmware
           - org.gnome.Logs
           - org.indii.mendingwall

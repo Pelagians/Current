@@ -25,5 +25,6 @@ modules:
         install:
           - org.kde.gwenview
           - org.kde.haruna
+          - org.kde.isoimagewriter
           - org.kde.kamoso
           - org.kde.okular

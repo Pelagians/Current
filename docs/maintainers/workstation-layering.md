@@ -28,6 +28,11 @@ Flatpak ownership is split from session ownership:
 - `flatpak-cosmic` owns COSMIC portal backend packages, explicit COSMIC portal selection, and COSMIC Flatpak remotes.
 - `flatpak-kde` owns the KDE and GTK portal backends and KDE media Flatpaks.
 
+The shared Flatpak baseline supplies Déjà Dup for personal backups across
+desktop switches. GNOME Disks and COSMIC Storage already restore images to
+whole drives. Only KDE adds a USB writer. Plasma includes font management,
+so only GNOME and COSMIC select the Fonts RPM.
+
 Server images do not consume these layers and should not receive desktop portal backends or session Flatpak hooks.
 
 The system Flatpak policy is intentionally opinionated. It keeps managed shared apps separate from user-owned `flathub` installs so multi-user machines do not drift into sharing the wrong application state.
@@ -89,7 +94,8 @@ KDE uses Fedora or the existing Alma EPEL and CRB repositories. Each desktop
 transaction names individual RPMs and disables weak dependencies. The shared
 workstation tools and managed Flatpaks stay in place. Dolphin, Konsole, Ark,
 KWrite, KCalc and Spectacle cover everyday tasks. Discover uses the Flatpak
-backend. Gwenview, Haruna, Kamoso and Okular use the managed Flathub remote.
+backend. Gwenview, Haruna, ISO Image Writer, Kamoso and Okular
+use the managed Flathub remote.
 
 Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
 Plasma 6 before `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session

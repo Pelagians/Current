@@ -17,6 +17,7 @@ modules:
         - gnome-color-manager
         - gnome-control-center
         - gnome-disk-utility
+        - gnome-font-viewer
         - gnome-initial-setup
         - gnome-remote-desktop
         - gnome-session

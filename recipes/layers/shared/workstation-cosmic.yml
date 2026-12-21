@@ -37,6 +37,7 @@ modules:
         - cosmic-osk
         - greetd
         - adw-gtk3-theme
+        - gnome-font-viewer
         - cosmic-config-fedora
         - cosmic-ext-applet-tailscale
         - cosmic-ext-applet-clipboard-manager

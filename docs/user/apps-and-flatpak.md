@@ -21,13 +21,16 @@ This is where the image or an admin can keep a clean shared app set without turn
 ## Default workstation apps
 
 All three desktops request Pods, BoxBuddy, Warehouse,
-Gear Lever, Firmware, Logs and Mending Wall as managed system Flatpaks.
+Gear Lever, Déjà Dup, Firmware, Logs and Mending Wall as managed system Flatpaks.
 Each desktop includes its own system monitor.
 
 | Task | GNOME | COSMIC | KDE Plasma |
 | --- | --- | --- | --- |
 | Startup apps | Tweaks → Startup Applications | Settings → Startup Applications | System Settings → Autostart |
 | PDF documents | Papers | Papers | Okular |
+| Write USB images | Disks → Restore Disk Image | COSMIC Storage → Restore Image to Drive | ISO Image Writer |
+| Preview and install fonts | Fonts | Fonts | System Settings → Font Management |
+| Personal file backups | Déjà Dup | Déjà Dup | Déjà Dup |
 | Disk management | Disks | COSMIC Storage | KDE Partition Manager |
 | Disk usage | Disk Usage Analyzer | Disk Usage Analyzer | Filelight |
 | System monitor | GNOME System Monitor | COSMIC Monitor | Plasma System Monitor |
@@ -42,6 +45,10 @@ Each desktop includes its own system monitor.
 | Camera | Snapshot | COSMIC Camera | Kamoso |
 | Screenshots | GNOME Shell or Screenshot on Alma 9 | COSMIC Screenshot | Spectacle |
 | App browsing | Software | COSMIC Store | Discover |
+
+Open Backups (Déjà Dup) to choose folders, a destination and a schedule.
+Installing the app leaves backups unconfigured. Check the target drive before
+writing a USB image because writing replaces its contents.
 
 For terminal use, each workstation includes ZIP, UnZip, tar, gzip, bzip2, xz,
 Zstandard and 7-Zip. KDE includes printer management in System Settings.

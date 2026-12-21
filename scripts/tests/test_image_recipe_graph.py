@@ -37,6 +37,10 @@ class RecipeGraph(unittest.TestCase):
         # Check direct selections across the actual recipe graph, including
         # Alma 9's Flatpak replacements and the common system app list.
         roles = {
+            'backups': {'org.gnome.DejaDup', 'deja-dup', 'org.gnome.World.PikaBackup', 'kbackup', 'kup-backup'},
+            'usb writer': {'gnome-disk-utility', 'cosmic-ext-storage', 'org.kde.isoimagewriter',
+                           'isoimagewriter', 'mediawriter', 'org.fedoraproject.MediaWriter'},
+            'fonts': {'gnome-font-viewer', 'org.gnome.font-viewer', 'plasma-workspace', 'font-manager'},
             'startup': {'gnome-tweaks', 'cosmic-settings', 'plasma-systemsettings'},
             'documents': {'org.gnome.Papers', 'org.kde.okular', 'okular', 'evince', 'papers'},
             'disks': {'gnome-disk-utility', 'cosmic-ext-storage', 'kde-partitionmanager'},
@@ -68,7 +72,9 @@ class RecipeGraph(unittest.TestCase):
                                  [monitors[row['environment']]])
                 for tool in ('zip', 'unzip', 'tar', 'gzip', 'bzip2', 'xz', 'zstd', '7zip'):
                     self.assertIn(tool, selections)
+                self.assertIn('org.gnome.DejaDup', selections)
                 if row['environment'] == 'kde':
+                    self.assertIn('org.kde.isoimagewriter', selections)
                     printer = 'kde-print-manager' if row['platform'] == 'alma9' else 'plasma-print-manager'
                     self.assertIn(printer, selections)
             if row["environment"] == "gnome" and row["platform"] != "alma9":
