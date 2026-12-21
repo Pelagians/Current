@@ -53,9 +53,24 @@ writing a USB image because writing replaces its contents.
 For terminal use, each workstation includes ZIP, UnZip, tar, gzip, bzip2, xz,
 Zstandard and 7-Zip. KDE includes printer management in System Settings.
 
-The table describes fresh image defaults. Switching images can leave previously
-installed system Flatpaks in place. Run `flatpak list --system --app` to audit
-a particular machine.
+## Switching desktops
+
+On the first successful system Flatpak setup after a rebase, Current installs
+the new desktop's defaults and removes previous managed apps the new image
+doesn't use. For example, GNOME and COSMIC share Papers and File Roller.
+Switching between them keeps both. Switching to KDE installs Okular and
+removes the managed copies of Papers and File Roller. Switching back restores
+the defaults for that desktop.
+
+Current leaves user installations, app data, other remotes and unrelated admin
+apps alone. On older installations with no saved app list, Current treats the
+known desktop defaults from `org-system` as managed. This includes a matching
+copy installed manually from that remote. To keep a personal copy across
+switches, install it with `flatpak --user install flathub APP_ID`.
+
+If setup is offline or incomplete, the previous apps stay installed until
+setup succeeds. Use `current flatpak-status` to audit the installed apps and
+`journalctl -b -u system-flatpak-setup.service` to check the last attempt.
 
 ## Startup behavior
 

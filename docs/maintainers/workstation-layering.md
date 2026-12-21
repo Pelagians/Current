@@ -37,6 +37,21 @@ Server images do not consume these layers and should not receive desktop portal 
 
 The system Flatpak policy is intentionally opinionated. It keeps managed shared apps separate from user-owned `flathub` installs so multi-user machines do not drift into sharing the wrong application state.
 
+The [BlueBuild v2 configurations](https://blue-build.org/reference/modules/default-flatpaks/)
+are the source of truth for installs. After BlueBuild succeeds, the existing
+`system-flatpak-setup.service` wrapper reads the merged configuration with
+BlueBuild's Nushell and verifies the destination apps are present. It removes
+only previously managed native-architecture stable apps still from `org-system`
+and absent from the destination. It keeps user data and leaves runtime cleanup
+to the usual maintenance operation.
+
+The wrapper holds the maintenance lock through reconciliation and atomically
+records the managed IDs in `/var/lib/current-flatpak-defaults` after success.
+An unsuccessful removal keeps the previous list for a retry. Images predating
+that file use `/usr/share/current/workstation/legacy-desktop-flatpaks` for
+their first comparison. This migration list covers desktop-specific defaults,
+including the three Alma 9 GNOME replacements. It excludes the shared baseline.
+
 ## Workstation common orchestration
 
 `workstation-common.yml` should stay small. It is an orchestrator, not a dumping ground.

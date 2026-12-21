@@ -72,7 +72,7 @@ Managed system Flatpak transactions require root and use a fixed executable path
 
 The EXIT trap reports restoration failures without erasing an earlier operation failure. HUP/INT/TERM stop the child before restoring. SIGKILL and power loss cannot be trapped. The next managed operation restores policy; the startup unit also has a locked `ExecStopPost=... ensure` recovery path. Root can still bypass these advisory lifecycle controls.
 
-The BlueBuild v2 `ExecStart` is wrapped as one `setup` transaction, including first-run remote creation. Separate pre/post invocations cannot hold a lock across BlueBuild setup. The expected upstream executable is `/usr/libexec/bluebuild/default-flatpaks/system-flatpak-setup`; a missing or changed executable fails visibly. BlueBuild retains ownership of app reconciliation. Current does not reinterpret errors swallowed internally by upstream setup.
+The BlueBuild v2 `ExecStart` is wrapped as one `setup` transaction, including first-run remote creation. The expected upstream executable is `/usr/libexec/bluebuild/default-flatpaks/system-flatpak-setup`. BlueBuild installs the configured apps. Before releasing the lock, Current verifies the destination apps and [retires previous system defaults](workstation-layering.md#flatpak-layering) by exact app ref. A setup failure, incomplete app list or failed removal leaves the previous list available for retry.
 
 There is no explicit GL/VAAPI extension warmup: Flatpak transaction metadata selects related extensions and hardware-specific branches. Explicit runtime installs auto-pin; historical pins cannot safely be attributed to Current and are left intact. Cleanup only calls `flatpak --system uninstall --unused -y --noninteractive`.
 
@@ -82,7 +82,7 @@ Audit sources: [Flatpak policy and helper](https://github.com/flatpak/flatpak/tr
 
 Behavior tests run through `scripts/validate-runtime-artifacts.sh` using Python 3, Bash, flock, and Node.js. They model runtime branch migration and pin/dependency retention, exercise signal restoration and lock contention, and execute rule decisions and the installed command helpers. These are deterministic mocks, not proof of real Flatpak dependency resolution or a running polkit daemon. Image smoke tests must check the installed Flatpak version/action policy, complete distro/local rule ordering, authentication prompts, BlueBuild/systemd stop behavior, GNOME/KDE branch transitions, and actual graphics extensions. Administrators can override image policy with earlier local rules; inspect both `/etc/polkit-1/rules.d` and `/usr/share/polkit-1/rules.d` in basename order.
 
-`recipes/layers/shared/flatpak-gnome.yml` and `recipes/layers/shared/flatpak-cosmic.yml` own desktop portal backend selection and environment-specific Flatpak remotes/apps.
+The `flatpak-gnome.yml`, `flatpak-cosmic.yml` and `flatpak-kde.yml` layers under `recipes/layers/shared/` own desktop portal backend selection and environment-specific Flatpak remotes and apps.
 
 Server recipes do not consume these layers and should not receive desktop portal backend logic.
 

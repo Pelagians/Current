@@ -175,6 +175,13 @@ must require and follow the successful helper, and all competitors must be
 inactive. Inspect `/run/systemd/generator.early` to confirm early ownership.
 For KDE the script also requires a Wayland login according to logind.
 
+After each switch, wait for `system-flatpak-setup.service` to finish. Save its
+journal and `current flatpak-status` alongside the login checks. Compare the
+system apps with the destination's shared and desktop defaults, including
+the extra Alma 9 GNOME list. Verify that Papers and File Roller survive the
+GNOME to COSMIC switch, retire on KDE and return on rollback. Confirm a
+separate user app and an unrelated admin app stay installed throughout.
+
 ## Deliberately contaminated state
 
 Only run these setup commands in a disposable qualification machine after
