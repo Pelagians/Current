@@ -1,6 +1,5 @@
 modules:
-  # Keep the desktop and its controls explicit. Dolphin and the version-specific
-  # Konsole are the only standalone KDE apps selected for the workstation.
+  # Keep shell integration native. Use Discover with its Flatpak backend.
   - type: dnf
     install:
       install-weak-deps: false
@@ -27,6 +26,12 @@ modules:
         - kio-extras
         - kio-fuse
         - dolphin
+        - ark
+        - kwrite
+        - kcalc
+        - spectacle
+        - plasma-discover
+        - plasma-discover-flatpak
 
   - type: files
     files:
@@ -39,10 +44,10 @@ modules:
     snippets:
       - >-
         RUN set -eu;
-        for binary in plasmashell kwin_wayland dolphin konsole; do
+        for binary in plasmashell kwin_wayland dolphin konsole ark kwrite kcalc spectacle plasma-discover; do
         command -v "$binary" >/dev/null;
         done;
-        for app in ark elisa gwenview kate kcalc kmail okular plasma-discover; do
+        for app in elisa gwenview kate kmail okular plasma-discover-packagekit plasma-systemmonitor; do
         if rpm -q --quiet "$app"; then echo "Unexpected KDE app $app" >&2; exit 1; fi;
         done;
         /usr/libexec/current-workstation-dm-apply --check kde

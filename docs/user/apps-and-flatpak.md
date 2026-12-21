@@ -18,6 +18,30 @@ System changes require an administrator. Use `sudo flatpak --system ...` for del
 
 This is where the image or an admin can keep a clean shared app set without turning every machine into an anything-goes system-wide app bucket.
 
+## Default workstation apps
+
+All three desktops request Pods, Bottles, BoxBuddy, Ignition, Warehouse,
+Flatsweep, Gear Lever, Resources, Firmware, Logs and Mending Wall as managed
+system Flatpaks. Bottles was available only for x86_64 in the Flathub audit.
+Resources provides the shared system monitor. COSMIC panel applets remain
+available independently.
+
+| Task | GNOME | COSMIC | KDE Plasma |
+| --- | --- | --- | --- |
+| Files and archives | Files and File Roller | COSMIC Files | Dolphin and Ark |
+| Terminal | Ptyxis | COSMIC Terminal | Konsole |
+| Editing | Text Editor | COSMIC Edit | KWrite |
+| Calculator | GNOME Calculator | Calculator | KCalc |
+| Pictures | Loupe | COSMIC Viewer | Gwenview |
+| Audio and video | Decibels and Showtime | COSMIC Player | Haruna |
+| Camera | Snapshot | COSMIC Camera | Kamoso |
+| Screenshots | GNOME Shell or Screenshot on Alma 9 | COSMIC Screenshot | Spectacle |
+| App browsing | Software | COSMIC Store | Discover |
+
+The table describes fresh image defaults. Switching images can leave previously
+installed system Flatpaks in place. Run `flatpak list --system --app` to audit
+a particular machine.
+
 ## Startup behavior
 
 Workstation sessions import `DISPLAY`, `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, `XDG_DATA_DIRS`, and `PATH` into D-Bus activation and `systemd --user` early in the graphical login.

@@ -26,6 +26,7 @@ Flatpak ownership is split from session ownership:
 - `flatpak-gnome` owns GNOME portal backend packages, explicit GNOME portal selection, and GNOME-specific system Flatpaks.
 - `flatpak-gnome-legacy` owns only the Alma 9 GNOME Flatpak app delta for apps that are native RPMs on modern GNOME lanes.
 - `flatpak-cosmic` owns COSMIC portal backend packages, explicit COSMIC portal selection, and COSMIC Flatpak remotes.
+- `flatpak-kde` owns the KDE and GTK portal backends and KDE media Flatpaks.
 
 Server images do not consume these layers and should not receive desktop portal backends or session Flatpak hooks.
 
@@ -86,16 +87,16 @@ COSMIC-specific behavior such as greeter wiring, session bits, common packages, 
 
 KDE uses Fedora or the existing Alma EPEL and CRB repositories. Each desktop
 transaction names individual RPMs and disables weak dependencies. The shared
-workstation tools and managed Flatpaks stay in place. Dolphin and Konsole cover
-file browsing and terminal access. Leave editors, viewers, media players,
-Discover and other optional applications to the user.
+workstation tools and managed Flatpaks stay in place. Dolphin, Konsole, Ark,
+KWrite, KCalc and Spectacle cover everyday tasks. Discover uses the Flatpak
+backend. Gwenview, Haruna and Kamoso use the managed Flathub remote.
 
 Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
 Plasma 6 before `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
 and compositor into separate packages. The common layer adds SDDM with KWin,
 the shell, settings, device controls and the `kde/shared` marker. Its
 `flatpak-kde.yml` include checks the vendor portal selection and installs the
-GTK settings fallback. KDE adds no Flatpak remote or managed app.
+GTK settings fallback.
 
 ## NVIDIA workstation extras
 

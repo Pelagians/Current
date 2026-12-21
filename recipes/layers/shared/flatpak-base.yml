@@ -47,4 +47,6 @@ modules:
           - io.github.giantpinkrobots.flatsweep
           - it.mijorus.gearlever
           - net.nokyan.Resources
+          - org.gnome.Firmware
+          - org.gnome.Logs
           - org.indii.mendingwall

@@ -57,9 +57,9 @@ for layer in (shared_kde, modern_kde, alma9_kde, flatpak_kde):
     if not transactions or source.count('install-weak-deps: false') != transactions:
         die(f"{layer}: disable weak dependencies for each KDE transaction")
     if re.search(
-        r'^\s*(?:groups:|-\s*["\']?@)|\bgroupinstall\b|\bgroup install\b|type: default-flatpaks', source, re.M
+        r'^\s*(?:groups:|-\s*["\']?@)|\bgroupinstall\b|\bgroup install\b', source, re.M
     ):
-        die(f"{layer}: select individual KDE RPMs without groups or extra Flatpaks")
+        die(f"{layer}: select individual KDE RPMs without groups")
 
 fedora_nvidia_580_rows = [
     row for row in rows

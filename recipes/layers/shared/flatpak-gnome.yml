@@ -27,6 +27,5 @@ modules:
           - com.mattjakeman.ExtensionManager
           - org.gnome.Decibels
           - org.gnome.FileRoller
-          - org.gnome.Firmware
-          - org.gnome.Logs
+          - org.gnome.Snapshot
           - org.gnome.Showtime
