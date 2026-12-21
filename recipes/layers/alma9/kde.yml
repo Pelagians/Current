@@ -6,5 +6,6 @@ modules:
       packages:
         - plasma-workspace-wayland
         - kwin-wayland
+        - kde-print-manager
         - kf5-kwallet
         - konsole5

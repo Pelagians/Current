@@ -31,7 +31,9 @@ Each desktop includes its own system monitor.
 | Disk management | Disks | COSMIC Storage | KDE Partition Manager |
 | Disk usage | Disk Usage Analyzer | Disk Usage Analyzer | Filelight |
 | System monitor | GNOME System Monitor | COSMIC Monitor | Plasma System Monitor |
-| Files and archives | Files and File Roller | COSMIC Files | Dolphin and Ark |
+| Files | Files | COSMIC Files | Dolphin |
+| Archive manager | File Roller | File Roller | Ark |
+| Scanning | Document Scanner | Document Scanner | Document Scanner |
 | Terminal | Ptyxis | COSMIC Terminal | Konsole |
 | Editing | Text Editor | COSMIC Edit | KWrite |
 | Calculator | GNOME Calculator | Calculator | KCalc |
@@ -40,6 +42,9 @@ Each desktop includes its own system monitor.
 | Camera | Snapshot | COSMIC Camera | Kamoso |
 | Screenshots | GNOME Shell or Screenshot on Alma 9 | COSMIC Screenshot | Spectacle |
 | App browsing | Software | COSMIC Store | Discover |
+
+For terminal use, each workstation includes ZIP, UnZip, tar, gzip, bzip2, xz,
+Zstandard and 7-Zip. KDE includes printer management in System Settings.
 
 The table describes fresh image defaults. Switching images can leave previously
 installed system Flatpaks in place. Run `flatpak list --system --app` to audit

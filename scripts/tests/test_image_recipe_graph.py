@@ -44,7 +44,7 @@ class RecipeGraph(unittest.TestCase):
             'appimages': {'it.mijorus.gearlever'},
             'files': {'nautilus', 'cosmic-files', 'dolphin'},
             'terminal': {'ptyxis', 'app.devsuite.Ptyxis', 'cosmic-term', 'konsole', 'konsole5'},
-            'monitor': {'cosmic-monitor', 'plasma-systemmonitor', 'gnome-system-monitor'},
+            'scanner': {'simple-scan', 'skanpage'},
             'logs': {'org.gnome.Logs', 'gnome-logs'},
             'firmware': {'org.gnome.Firmware'},
             'editor': {'gnome-text-editor', 'org.gnome.TextEditor', 'cosmic-edit', 'kwrite', 'kate'},
@@ -53,14 +53,24 @@ class RecipeGraph(unittest.TestCase):
             'video': {'org.gnome.Showtime', 'cosmic-player', 'org.kde.haruna'},
             'camera': {'org.gnome.Snapshot', 'io.github.cosmic_utils.camera', 'org.kde.kamoso'},
             'store': {'gnome-software', 'cosmic-store', 'plasma-discover'},
-            'archives': {'org.gnome.FileRoller', 'cosmic-files', 'ark'},
+            'archives': {'org.gnome.FileRoller', 'file-roller', 'ark'},
         }
+        monitors = {'gnome': 'gnome-system-monitor', 'cosmic': 'cosmic-monitor',
+                    'kde': 'plasma-systemmonitor'}
         for row in matrix.load_rows():
             if row['role'] != 'workstation':
                 continue
             graph = matrix.recipe_graph(matrix.ROOT / row['recipe'])
             selections = [line.strip()[2:] for path in graph for line in path.read_text().splitlines()
                           if line.strip().startswith('- ')]
+            with self.subTest(image=row['image']):
+                self.assertEqual([item for item in selections if item in monitors.values()],
+                                 [monitors[row['environment']]])
+                for tool in ('zip', 'unzip', 'tar', 'gzip', 'bzip2', 'xz', 'zstd', '7zip'):
+                    self.assertIn(tool, selections)
+                if row['environment'] == 'kde':
+                    printer = 'kde-print-manager' if row['platform'] == 'alma9' else 'plasma-print-manager'
+                    self.assertIn(printer, selections)
             if row["environment"] == "gnome" and row["platform"] != "alma9":
                 screenshots = {"gnome-shell"}
             else:
