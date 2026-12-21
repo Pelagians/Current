@@ -17,10 +17,8 @@ def display_role(role: str) -> str:
 
 
 def display_environment(environment: str) -> str:
-    if environment == 'gnome':
-        return 'GNOME'
-    if environment == 'cosmic':
-        return 'COSMIC'
+    if environment in ('gnome', 'cosmic', 'kde'):
+        return environment.upper()
     return environment[:1].upper() + environment[1:]
 
 

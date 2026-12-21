@@ -8,6 +8,10 @@ core_base = root / 'recipes/layers/shared/core-base.yml'
 shared_core = root / 'recipes/layers/shared/core.yml'
 alma_core = root / 'recipes/layers/alma/core.yml'
 shared_cosmic = root / 'recipes/layers/shared/workstation-cosmic.yml'
+shared_kde = root / 'recipes/layers/shared/workstation-kde.yml'
+modern_kde = root / 'recipes/layers/shared/workstation-kde-modern.yml'
+alma9_kde = root / 'recipes/layers/alma9/kde.yml'
+flatpak_kde = root / 'recipes/layers/shared/flatpak-kde.yml'
 alma_cosmic = root / 'recipes/layers/alma/cosmic.yml'
 fedora_cosmic = root / 'recipes/layers/fedora/cosmic.yml'
 k3s_feature = root / 'recipes/layers/features/k3s.yml'
@@ -47,20 +51,31 @@ def exact_line_count(pattern: str, paths: list[Path]) -> int:
 
 rows = load_rows()
 
+for layer in (shared_kde, modern_kde, alma9_kde, flatpak_kde):
+    source = layer.read_text()
+    transactions = source.count('- type: dnf')
+    if not transactions or source.count('install-weak-deps: false') != transactions:
+        die(f"{layer}: disable weak dependencies for each KDE transaction")
+    if re.search(
+        r'^\s*(?:groups:|-\s*["\']?@)|\bgroupinstall\b|\bgroup install\b', source, re.M
+    ):
+        die(f"{layer}: select individual KDE RPMs without groups")
+
 fedora_nvidia_580_rows = [
     row for row in rows
     if row['platform'] == 'fedora' and row['driver'] == 'nvidia-580'
 ]
-if len(fedora_nvidia_580_rows) != 6:
+if len(fedora_nvidia_580_rows) != 8:
     die(
-        'Expected exactly six Fedora NVIDIA 580 rows in the image matrix '
-        f'(server, GNOME, COSMIC on both architectures); found {len(fedora_nvidia_580_rows)}'
+        'Expected exactly eight Fedora NVIDIA 580 rows in the image matrix '
+        f'(server, GNOME, COSMIC, KDE on both architectures); found {len(fedora_nvidia_580_rows)}'
     )
 
 expected_fedora_nvidia_580_images = {
     'fedora-server-nvidia-580',
     'fedora-gnome-nvidia-580',
     'fedora-cosmic-nvidia-580',
+    'fedora-kde-nvidia-580',
 }
 actual_fedora_nvidia_580_images = {row['image'] for row in fedora_nvidia_580_rows}
 if actual_fedora_nvidia_580_images != expected_fedora_nvidia_580_images:
@@ -74,6 +89,20 @@ for row in rows:
     recipe = root / row['recipe']
     graph = recipe_graph(recipe)
     text = recipe.read_text(encoding='utf-8')
+    kde_layers = [path for path in graph if path in (shared_kde, modern_kde, alma9_kde, flatpak_kde)]
+    variant = alma9_kde if row['platform'] == 'alma9' else modern_kde
+    expected_kde = [variant, shared_kde, flatpak_kde] if row['environment'] == 'kde' else []
+    if kde_layers != expected_kde:
+        die(f"{row['image']}: incorrect KDE layer selection or order")
+    if expected_kde:
+        base = root / 'recipes/layers/shared/flatpak-base.yml'
+        common = root / 'recipes/layers/shared/workstation-common.yml'
+        if graph.count(base) != 1 or graph.count(common) != 1 or not (
+            graph.index(base) < graph.index(common) < graph.index(variant)
+        ):
+            die(f"{row['image']}: expected flatpak-base and workstation-common before KDE")
+        if root / 'recipes/layers/shared/workstation-gnome.yml' in graph:
+            die(f"{row['image']}: KDE must not install GNOME")
     is_cosmic = row['environment'] == 'cosmic'
     if graph.count(shared_cosmic) != int(is_cosmic):
         die(f"{row['image']}: incorrect shared COSMIC layer scope")

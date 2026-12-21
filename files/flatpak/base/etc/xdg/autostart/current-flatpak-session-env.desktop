@@ -2,7 +2,7 @@
 Type=Application
 Name=Current Flatpak Session Environment
 Exec=/usr/libexec/current-flatpak-session-env
-OnlyShowIn=GNOME;COSMIC;
+OnlyShowIn=GNOME;COSMIC;KDE;
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
 X-GNOME-Autostart-Phase=Initialization

@@ -17,13 +17,13 @@ tap-to-click=true
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1]
 binding='<Control><Alt>KP_Delete'
-command='flatpak run net.nokyan.Resources'
-name='Resources'
+command='gnome-system-monitor'
+name='System Monitor'
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom2]
 binding='<Control><Shift>Escape'
-command='flatpak run net.nokyan.Resources'
-name='Resources'
+command='gnome-system-monitor'
+name='System Monitor'
 
 [org/gnome/settings-daemon/plugins/media-keys]
 custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom2/']

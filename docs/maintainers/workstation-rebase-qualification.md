@@ -88,10 +88,11 @@ Thus ordinary GNOME login does not change COSMIC's saved session. GDM rejects an
 uninstalled COSMIC session on a GNOME image. However, COSMIC 1.8.0/1.9.1 source
 accepts a saved session name without checking availability, and its start path
 has a `todo!` for an unavailable name. A previously chosen GNOME session in
-COSMIC greeter, a local `/usr/local/share/*sessions` entry, a GDM override, or a
+COSMIC greeter, a previously chosen Plasma session there, a local
+`/usr/local/share/*sessions` entry, a GDM override, or a
 custom greetd automatic-login command needs separate qualification. This is a
 source-level risk, not a reproduced booted Current failure. No session-state
-rewrite is included: AccountsService, COSMIC greeter preferences, dconf and user
+rewrite is included. AccountsService, COSMIC and SDDM preferences, dconf and user
 homes are preserved. Do not claim session qualification from the helper tests.
 
 If the booted test reproduces the risk, capture the installed package versions,
@@ -99,15 +100,36 @@ installed session entries, greeter's saved session and journal before adding a
 narrow session-selection fix. Retain valid per-desktop choices and the original
 state as evidence; do not delete an entire config tree.
 
+## KDE package checks
+
+The x86_64 and aarch64 SDDM RPMs from EPEL 9, EPEL 10 and Fedora 45 provide `sddm.service` with
+`ExecStart=/usr/bin/sddm` and `Alias=display-manager.service`.
+The offline helper check covered SDDM 0.20.0 on EPEL 9 and 0.21.0 on
+EPEL 10 and Fedora 45. It checks both PAM stacks, the greeter, SDDM helpers,
+`/etc/sddm/wayland-session` and the KWin command shipped by
+`sddm-wayland-plasma`. The packages supply sysusers and tmpfiles rules for
+the greeter account and its state directory. The
+`plasma.desktop` entry sets `DesktopNames=KDE` and runs
+`/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland`.
+The fixture uses the EPEL service unit. Package inspection and offline tests
+leave graphical login, portal and hardware qualification pending.
+
+On startup, SDDM [0.20](https://github.com/sddm/sddm/blob/v0.20.0/src/greeter/SessionModel.cpp)
+and [0.21](https://github.com/sddm/sddm/blob/v0.21.0/src/greeter/SessionModel.cpp)
+start with session index zero and select the remembered filename only if it
+matches an available entry. Both check for `/dev/dri` before enumerating
+Wayland sessions. Preserve `/var/lib/sddm/state.conf` and check the available
+session entries and graphics devices if Plasma is missing from the greeter.
+
 ## Booted procedure
 
-Use disposable bootc machines with a visible console. Use GNOME and COSMIC
+Use disposable bootc machines with a visible console. Use GNOME, COSMIC and KDE Plasma
 images built from the same candidate commit, on the same distro/driver lane.
 Record immutable image digests and the commit. Repeat across Fedora, Alma 9 and
 Alma 10 supported workstation lanes; driver-specific display qualification
 belongs on suitable hardware. A generic VM cannot qualify NVIDIA rendering.
 
-Create one normal test account, give it GNOME and COSMIC preferences, and place a
+Create one normal test account, give it GNOME, COSMIC and KDE Plasma preferences, and place a
 sentinel file in its home. Save hashes of that file and the chosen preference
 files. Preserve the same disk, user UID, home, AccountsService state and `/etc`
 throughout each sequence. Do not reinstall or wipe state between switches.
@@ -118,8 +140,12 @@ throughout each sequence. Do not reinstall or wipe state between switches.
 3. On the first disk, run `sudo bootc switch <cosmic-candidate-ref>` and reboot.
    Repeat with `<gnome-candidate-ref>`, then `<cosmic-candidate-ref>`.
 4. On the COSMIC-first disk, switch to GNOME and reboot.
-5. Repeat the sequence with deliberately contaminated state, as described below.
-6. Verify the sentinel and per-desktop preferences, log out/back in, and reboot
+5. Boot KDE on a fresh disk. Check SDDM, Plasma Wayland login, Dolphin,
+   Konsole, the Flatpak file chooser and screen sharing. Switch to GNOME,
+   back to KDE, then COSMIC and back to KDE. Check each boot and preserve
+   `/var/lib/sddm/state.conf` for comparison.
+6. Repeat the sequence with deliberately contaminated state, as described below.
+7. Verify the sentinel and per-desktop preferences, log out/back in, and reboot
    the same destination again to check idempotence.
 
 Use `current rebase` with a candidate matrix/registry when testing the picker;
@@ -134,6 +160,7 @@ systemctl status display-manager.service
 systemctl is-enabled gdm.service
 systemctl is-enabled cosmic-greeter.service
 systemctl is-enabled greetd.service
+systemctl is-enabled sddm.service
 readlink -f /etc/systemd/system/display-manager.service
 bash scripts/qualify-workstation-boot.sh
 ```
@@ -142,10 +169,18 @@ The qualification script is read-only and must run on the **test machine**.
 `--system-only` can collect ownership checks from a TTY/SSH session, but leaves
 login/session qualification pending. Keep its output with screenshots or a
 console recording showing the intended greeter and successful login. Also
-capture `systemctl show` for the six relevant units with `Wants`, `Requires`,
+capture `systemctl show` for the relevant units with `Wants`, `Requires`,
 `After`, `Before`, `Conflicts`, `FragmentPath` and `DropInPaths`. The selected unit
-must require and follow the successful helper, and both competitors must be
+must require and follow the successful helper, and all competitors must be
 inactive. Inspect `/run/systemd/generator.early` to confirm early ownership.
+For KDE the script also requires a Wayland login according to logind.
+
+After each switch, wait for `system-flatpak-setup.service` to finish. Save its
+journal and `current flatpak-status` alongside the login checks. Compare the
+system apps with the destination's shared and desktop defaults, including
+the extra Alma 9 GNOME list. Verify that Papers and File Roller survive the
+GNOME to COSMIC switch, retire on KDE and return on rollback. Confirm a
+separate user app and an unrelated admin app stay installed throughout.
 
 ## Deliberately contaminated state
 
@@ -154,12 +189,14 @@ staging the destination image and immediately before reboot. These are test
 inputs, not repair instructions:
 
 ```bash
-# Example: GNOME -> COSMIC. Use cosmic-greeter as old and gdm as destination
-# for the reverse test. ln deliberately also works for absent vendor units.
-sudo mkdir -p /etc/systemd/system/graphical.target.wants
-sudo ln -sfn /usr/lib/systemd/system/gdm.service /etc/systemd/system/display-manager.service
+# GNOME to KDE. Substitute gdm, cosmic-greeter or sddm for other switches.
+old=gdm.service
+destination=sddm.service
+sudo mkdir -p /etc/systemd/system/graphical.target.{wants,requires}
+sudo ln -sfn "/usr/lib/systemd/system/$old" /etc/systemd/system/display-manager.service
+sudo ln -sfn "/usr/lib/systemd/system/$old" "/etc/systemd/system/graphical.target.requires/$old"
 sudo ln -sfn /usr/lib/systemd/system/greetd.service /etc/systemd/system/graphical.target.wants/greetd.service
-sudo ln -sfn /dev/null /etc/systemd/system/cosmic-greeter.service
+sudo ln -sfn /dev/null "/etc/systemd/system/$destination"
 ```
 
 Test each contamination alone and all together. Also test a dangling old alias
@@ -176,11 +213,13 @@ is untouched; it is not an ordinary Current ownership pass.
 
 ## Results and release gate
 
-Local automated results: GNOME -> COSMIC, COSMIC -> GNOME and
-GNOME -> COSMIC -> GNOME -> COSMIC converge in isolated persistent `/etc`
-fixtures using real offline `systemctl`. Native systemd transaction verification
-finds no ordering cycle for either destination. Tests preserve home and greeter
-preference fixtures and exercise invalid/missing contracts and failed selection.
+All six directed switches between GNOME, COSMIC and KDE pass offline with the
+previous unit and session removed, persistent `/etc` and `/var`, and a second
+reconciliation on the same destination. Tests use real offline `systemctl`
+and preserve home, AccountsService and both greeters' preference fixtures.
+`systemd-analyze verify` accepts all three destination transactions and detects
+the blocked boot when the early override for a stale requirement is removed.
+Failed selection restores the previous alias and mask before dependency cleanup.
 
 Booted results: **pending**. No disposable bootc workstation was available during
 implementation. The native Fedora ARM COSMIC full build passed its greeter

@@ -42,4 +42,6 @@ modules:
         install:
           - dev.edfloreshz.Calculator
           - io.github.cosmic_utils.camera
+          - org.gnome.FileRoller
+          - org.gnome.Papers
 

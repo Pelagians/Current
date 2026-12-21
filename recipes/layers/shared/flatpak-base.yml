@@ -40,11 +40,10 @@ modules:
           # Common shared app baseline. Runtime dependencies are installed by
           # Flatpak, including hardware-appropriate runtime extensions.
           - com.github.marhkb.Pods
-          - com.usebottles.bottles
           - io.github.dvlv.boxbuddyrs
-          - io.github.flattool.Ignition
           - io.github.flattool.Warehouse
-          - io.github.giantpinkrobots.flatsweep
           - it.mijorus.gearlever
-          - net.nokyan.Resources
+          - org.gnome.DejaDup
+          - org.gnome.Firmware
+          - org.gnome.Logs
           - org.indii.mendingwall

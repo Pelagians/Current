@@ -26,8 +26,8 @@ TRANSIENT = re.compile(
 
 def validate_lane():
     rows = [r for r in load_rows() if r['platform'] == 'alma9' and r['driver'] == 'nvidia-580']
-    if len(rows) != 3 or sum(r['role'] == 'server' for r in rows) != 1 or sum(r['role'] == 'workstation' for r in rows) != 2:
-        raise ValueError('Expected three Alma 9 R580 rows: one server and two workstations')
+    if len(rows) != 4 or sum(r['role'] == 'server' for r in rows) != 1 or sum(r['role'] == 'workstation' for r in rows) != 3:
+        raise ValueError('Expected four Alma 9 R580 rows with one server and three workstations')
     lane = (ROOT / 'recipes/layers/alma9/nvidia-580.yml').read_text()
     for snippet in ('RUN dnf -y module reset nvidia-driver',
                     'RUN dnf -y module enable nvidia-driver:580',

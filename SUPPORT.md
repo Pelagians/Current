@@ -4,7 +4,7 @@
 
 - Server is the headless infrastructure role.
 - Workstation is the developer/operator desktop and laptop role.
-- GNOME and COSMIC are workstation environments, not separate products.
+- Workstation images offer GNOME, COSMIC and KDE Plasma.
 
 ## Supported image matrix
 

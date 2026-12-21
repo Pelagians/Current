@@ -7,6 +7,8 @@ export LC_ALL=C
 flatpak_bin=/usr/bin/flatpak
 lock_file=/run/current-flatpak-maintenance.lock
 setup_bin=/usr/libexec/bluebuild/default-flatpaks/system-flatpak-setup
+defaults_file=/var/lib/current-flatpak-defaults
+legacy_defaults=/usr/share/current/workstation/legacy-desktop-flatpaks
 child_pid=
 
 log() {
@@ -77,6 +79,62 @@ prepare_remote() {
   done <<< "$records"
 }
 
+reconcile_defaults() {
+  local desired installed arch id app_arch branch origin previous next
+  local -A available=() wanted=()
+  local -a remove=() managed=()
+
+  # Use the same interpreter and merged YAML as BlueBuild v2. Every Current
+  # workstation has at least a shared and a desktop org-system install list.
+  desired=$(/usr/libexec/bluebuild/nu/nu -n -c '
+    let groups = open /usr/share/bluebuild/default-flatpaks/configuration.yaml
+      | where scope == "system" and repo.name == "org-system" | get install
+    if ($groups | length) < 2 or ($groups | any {|group| $group | is-empty }) {
+      error make {msg: "Incomplete Current system Flatpak defaults"}
+    }
+    $groups | flatten | uniq | sort | str join (char nl)
+  ')
+  arch=$("$flatpak_bin" --default-arch)
+  installed=$("$flatpak_bin" --system list --app --columns=application,arch,branch,origin)
+  while IFS=$'\t' read -r id app_arch branch origin; do
+    [[ "$app_arch" == "$arch" && "$branch" == stable ]] || continue
+    available["$id"]="$origin"
+  done <<< "$installed"
+
+  # A partial install must never retire the working desktop's apps.
+  while IFS= read -r id; do
+    if [[ ! "$id" =~ ^[[:alnum:]_-]+(\.[[:alnum:]_-]+){2,}$ || -z "${available[$id]:-}" ]]; then
+      log "incomplete system Flatpak setup ($id); keeping previous defaults"
+      return 1
+    fi
+    wanted[$id]=1
+    if [[ "${available[$id]}" == org-system ]]; then managed+=("$id"); fi
+  done <<< "$desired"
+
+  # Older deployments have no saved list. Limit that first pass to known
+  # desktop defaults. Subsequent runs only retire previously managed IDs.
+  if [[ -e "$defaults_file" ]]; then
+    previous=$(cat "$defaults_file")
+    if [[ "$previous" == "$(printf '%s\n' "${managed[@]}")" ]]; then return 0; fi
+  else
+    previous=$(cat "$legacy_defaults")
+  fi
+  while IFS= read -r id; do
+    [[ -n "$id" && -z "${wanted[$id]:-}" && "${available[$id]:-}" == org-system ]] || continue
+    remove+=("app/$id/$arch/stable")
+  done <<< "$previous"
+  if (( ${#remove[@]} )); then
+    log "retiring previous system defaults: ${remove[*]}"
+    run_child "$flatpak_bin" --system uninstall --app -y --noninteractive "${remove[@]}"
+  fi
+
+  # Only advance the baseline after a successful transaction, so a failed
+  # removal can be retried on the next run.
+  next=$(mktemp "$defaults_file.XXXXXX")
+  printf '%s\n' "${managed[@]}" > "$next"
+  mv -f "$next" "$defaults_file"
+}
+
 operation=${1:-}
 if [ "$#" -ne 1 ]; then operation=; fi
 case "$operation" in
@@ -124,5 +182,6 @@ case "$operation" in
     # Wrap the entire BlueBuild v2 process, not separate pre/post lock holders.
     prepare_remote
     run_child "$setup_bin"
+    reconcile_defaults
     ;;
 esac

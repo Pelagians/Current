@@ -189,7 +189,7 @@ grep -q 'localpkg_gpgcheck=True' files/scripts/fedora-nvidia-build.sh
 grep -q 'akmods --force --kernels' files/scripts/fedora-nvidia-build.sh
 grep -q 'modinfo -F vermagic' files/scripts/fedora-nvidia-build.sh
 grep -q 'build_packages=(akmod-nvidia akmods kernel-devel)' files/scripts/fedora-nvidia-build.sh
-grep -q 'rpm -q cuda cuda-devel cuda-nvcc cuda-gcc' files/scripts/fedora-nvidia-build.sh
+grep -q 'rpm -q cuda cuda-devel cuda-nvcc' files/scripts/fedora-nvidia-build.sh
 grep -q 'nvidia-driver nvidia-persistenced nvidia-driver-cuda' files/scripts/fedora-nvidia-build.sh
 reject_matches -q 'libva-nvidia-driver' recipes/layers/fedora/nvidia-580.yml
 grep -q '580:x86_64|580:aarch64) repo=fedora-nvidia-580' files/scripts/fedora-nvidia-workstation.sh

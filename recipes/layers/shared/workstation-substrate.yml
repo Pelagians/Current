@@ -1,8 +1,7 @@
 modules:
   # Shared workstation substrate used by every workstation image.
   # Keep distro-specific workstation drift in the distro workstation layers and
-  # DE-specific session logic in `workstation-gnome.yml` and
-  # `workstation-cosmic.yml`.
+  # session logic in the matching desktop layer.
   - type: dnf
     remove:
       packages:
@@ -10,6 +9,7 @@ modules:
     install:
       install-weak-deps: false
       packages:
+        - 7zip
         - ModemManager
         - NetworkManager-adsl
         - NetworkManager-bluetooth
@@ -58,6 +58,7 @@ modules:
         - gvfs-gphoto2
         - gvfs-mtp
         - gvfs-smb
+        - gzip
         - hplip
         - hunspell
         - ibus-anthy
@@ -89,6 +90,7 @@ modules:
         - sane-airscan
         - sane-backends-drivers-scanners
         - setroubleshoot
+        - simple-scan
         - switcheroo-control
         - system-config-printer-udev
         - systemd-container
@@ -98,6 +100,7 @@ modules:
         - wl-clipboard
         - wpa_supplicant
         - xdg-user-dirs
+        - xz
 
   # Intel microcode and thermal management belong only on x86 workstations.
   - type: containerfile

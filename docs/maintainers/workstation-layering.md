@@ -1,6 +1,6 @@
 # Workstation Layering
 
-Workstation is the operator desktop and laptop role. GNOME and COSMIC are implementations of that role.
+Workstation is the operator desktop and laptop role. GNOME, COSMIC and KDE Plasma are implementations of that role.
 
 ## Layer order
 
@@ -26,10 +26,31 @@ Flatpak ownership is split from session ownership:
 - `flatpak-gnome` owns GNOME portal backend packages, explicit GNOME portal selection, and GNOME-specific system Flatpaks.
 - `flatpak-gnome-legacy` owns only the Alma 9 GNOME Flatpak app delta for apps that are native RPMs on modern GNOME lanes.
 - `flatpak-cosmic` owns COSMIC portal backend packages, explicit COSMIC portal selection, and COSMIC Flatpak remotes.
+- `flatpak-kde` owns the KDE and GTK portal backends and KDE media Flatpaks.
+
+The shared Flatpak baseline supplies Déjà Dup for personal backups across
+desktop switches. GNOME Disks and COSMIC Storage already restore images to
+whole drives. Only KDE adds a USB writer. Plasma includes font management,
+so only GNOME and COSMIC select the Fonts RPM.
 
 Server images do not consume these layers and should not receive desktop portal backends or session Flatpak hooks.
 
 The system Flatpak policy is intentionally opinionated. It keeps managed shared apps separate from user-owned `flathub` installs so multi-user machines do not drift into sharing the wrong application state.
+
+The [BlueBuild v2 configurations](https://blue-build.org/reference/modules/default-flatpaks/)
+are the source of truth for installs. After BlueBuild succeeds, the existing
+`system-flatpak-setup.service` wrapper reads the merged configuration with
+BlueBuild's Nushell and verifies the destination apps are present. It removes
+only previously managed native-architecture stable apps still from `org-system`
+and absent from the destination. It keeps user data and leaves runtime cleanup
+to the usual maintenance operation.
+
+The wrapper holds the maintenance lock through reconciliation and atomically
+records the managed IDs in `/var/lib/current-flatpak-defaults` after success.
+An unsuccessful removal keeps the previous list for a retry. Images predating
+that file use `/usr/share/current/workstation/legacy-desktop-flatpaks` for
+their first comparison. This migration list covers desktop-specific defaults,
+including the three Alma 9 GNOME replacements. It excludes the shared baseline.
 
 ## Workstation common orchestration
 
@@ -43,7 +64,7 @@ It includes:
 - `workstation-policy.yml`: graphical target, display-manager reconciliation, and workstation sleep policy
 - `workstation-user-tools.yml`: opinionated user-facing workstation tooling such as Homebrew and Brave Origin
 
-This prevents GNOME and COSMIC from duplicating the same substrate while keeping workstation product opinions visible and reviewable.
+This prevents GNOME, COSMIC and KDE Plasma from duplicating the same substrate while keeping workstation product opinions visible and reviewable.
 
 ## Brave Origin
 
@@ -82,9 +103,25 @@ COSMIC workstation is:
 
 COSMIC-specific behavior such as greeter wiring, session bits, common packages, validation, and COSMIC markers stays under `recipes/layers/shared/workstation-cosmic.yml` and `files/cosmic/**`. Alma-specific COPR source setup and selected COPR applets stay in `recipes/layers/alma/cosmic.yml`; Fedora keeps only native COSMIC config drift in `recipes/layers/fedora/cosmic.yml`.
 
+## KDE Plasma layering
+
+KDE uses Fedora or the existing Alma EPEL and CRB repositories. Each desktop
+transaction names individual RPMs and disables weak dependencies. The shared
+workstation tools and managed Flatpaks stay in place. Dolphin, Konsole, Ark,
+KWrite, KCalc and Spectacle cover everyday tasks. Discover uses the Flatpak
+backend. Gwenview, Haruna, ISO Image Writer, Kamoso and Okular
+use the managed Flathub remote.
+
+Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
+Plasma 6 before `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
+and compositor into separate packages. The common layer adds SDDM with KWin,
+the shell, settings, device controls and the `kde/shared` marker. Its
+`flatpak-kde.yml` include checks the vendor portal selection and installs the
+GTK settings fallback.
+
 ## NVIDIA workstation extras
 
-`recipes/layers/shared/nvidia-workstation.yml` remains the shared workstation-display NVIDIA add-on for both environments.
+`recipes/layers/shared/nvidia-workstation.yml` remains the shared workstation-display NVIDIA add-on for all three environments.
 
 Alma 9 also adds `libva-utils` in `recipes/layers/alma9/workstation.yml` because EPEL 9 provides `vainfo` there while current EPEL 10 metadata does not. Keep the shared `workstation-media.yml` layer limited to media runtime packages available across supported workstation lanes.
 
@@ -101,14 +138,21 @@ configuration and session entry before modifying persistent selection.
 A small systemd generator delegates to that helper before units are loaded. Its
 `generator.early` output selects the native destination unit and graphical
 default target, overriding stale managed aliases/masks in `/etc`, and masks only
-the two competing managed units. The selected manager requires and follows the
+the competing managed units. The selected manager requires and follows the
 oneshot reconciliation service. That service repairs persistent enablement and
 verifies the alias resolves to the expected vendor unit. It stays active after
 success, so another dependency cannot rerun reconciliation during the same boot.
 There are no asynchronous service start/stop calls or mid-reconciliation reloads.
 The ordinary graphical target starts the selected manager after successful repair.
 
-GNOME uses `gdm.service`; COSMIC uses `cosmic-greeter.service` with
+An old manager in `graphical.target.requires` or `multi-user.target.requires`
+can block the entire transaction when that manager is masked. The generator
+shadows those managed dependency links in its early output. Once the new alias
+is verified, the service removes the stale links from `/etc/systemd/system`,
+even if the previous package is gone.
+
+KDE uses `sddm.service` and the Wayland session in `plasma.desktop`.
+GNOME uses `gdm.service`. COSMIC uses `cosmic-greeter.service` with
 `/etc/greetd/cosmic-greeter.toml` on Fedora, Alma 9 and Alma 10. Generic
 `greetd.service` is never the fallback. Native COSMIC PAM under `/usr/lib/pam.d`
 is accepted, with administrator `/etc/pam.d` precedence and no PAM rewrites.
@@ -116,7 +160,7 @@ The helper retires an old override only when its first line is Current's exact
 ownership marker and the native vendor stack exists. This lets vendor PAM
 updates take effect without deleting administrator overrides or symlinks.
 
-The policy owns the three managed units' masks/enablement, display-manager alias
+The policy owns the four managed units' masks/enablement, display-manager alias
 and graphical default. It does not remove arbitrary services or write user
 session preferences. Regular administrator unit replacements and aliases to
 unrelated managers are rejected with an opt-out diagnostic. Drop-ins and other

@@ -14,6 +14,7 @@ Top-level payload groups:
 - `gnome/`: GNOME workstation environment payloads
 - `justfiles/`: user-facing `current` Just command surface
 - `k3s/`: k3s systemd units and host integration files
+- `kde/` holds the KDE Plasma desktop marker
 - `nvidia/`: NVIDIA lane support payloads and PMDA registration helper
 - `scripts/`: image-build helper scripts consumed by recipe layers
 - `workstation/`: shared workstation helper scripts and display-manager reconciliation

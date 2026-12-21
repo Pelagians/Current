@@ -11,12 +11,15 @@ These files are the reusable composition units included from image recipes with 
 - `features/k3s.yml`: shared k3s runtime capability.
 - `shared/flatpak-base.yml`: workstation Flatpak package baseline, user/system remotes, shared managed app set, policy payloads, and session environment import hook.
 - `shared/flatpak-cleanup.yml`: system-scope Flatpak maintenance helper used by startup hooks and `current` targets.
+- `shared/flatpak-kde.yml` selects the KDE portal backend and managed media apps.
 - `shared/flatpak-gnome.yml`: GNOME portal backend configuration and GNOME-specific managed Flatpaks.
 - `shared/flatpak-gnome-legacy.yml`: Alma 9 GNOME managed Flatpak app delta for apps provided natively on modern GNOME lanes.
 - `shared/flatpak-cosmic.yml`: COSMIC portal backend configuration and COSMIC Flatpak remotes.
 - `shared/workstation-common.yml`: DE-agnostic workstation orchestrator.
 - `shared/workstation-media.yml`: shared workstation media/VAAPI runtime baseline; distro/vendor-specific diagnostics and backends remain in their distro or driver layers.
 - `shared/workstation-modern.yml`: shared workstation delta reused by the Alma 10 and Fedora lanes.
+- `shared/workstation-kde.yml` installs the Plasma Wayland session, SDDM and Dolphin.
+- `alma9/kde.yml` and `shared/workstation-kde-modern.yml` select the matching compositor, wallet and Konsole packages for Plasma 5 and 6.
 - `shared/workstation-gnome.yml`: GNOME workstation layer.
 - `shared/workstation-gnome-modern.yml`: shared GNOME app delta reused by the Alma 10 and Fedora lanes.
 - `shared/workstation-cosmic.yml`: shared desktop, apps and panel applets for all COSMIC images. Enables the Storage daemon shipped by the current COPR RPMs.

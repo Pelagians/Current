@@ -48,7 +48,7 @@ This requires the updated picker and image matrix. Once released, use
 `sudo bootc upgrade` and reboot to install the updated picker on an older image.
 CPU architecture cannot be changed by rebasing.
 
-Workstation images re-apply the expected display manager on boot after a switch so GNOME and COSMIC rebases do not leave stale `display-manager.service` state behind.
+Workstation images re-apply the expected display manager on boot after a switch to repair stale `display-manager.service` links.
 
 ## Rollback
 
@@ -66,10 +66,10 @@ Then reboot into the previous deployment.
 
 ## Workstation desktop ownership
 
-The destination workstation image selects its native graphical login manager:
-GDM for GNOME, COSMIC greeter for COSMIC. Current repairs stale managed masks,
+The destination image selects GDM for GNOME, COSMIC greeter for COSMIC or
+SDDM for KDE Plasma. Current repairs stale managed masks,
 aliases and enablement before graphical login starts. It preserves user homes,
-dconf, AccountsService and COSMIC desktop preferences. A failure is recorded in
+dconf, AccountsService, COSMIC and SDDM preferences. A failure is recorded in
 `journalctl -b -u current-workstation-dm-apply.service`; native greeter startup
 failures are recorded in that manager's own journal.
 

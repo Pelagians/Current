@@ -28,6 +28,7 @@ Boot/GPU qualification remains separate from a successful image build.
 
 - `gnome`: the default documented workstation experience
 - `cosmic`: a parallel supported workstation experience
+- `kde` runs Plasma on Wayland with SDDM, Dolphin and Konsole. It uses the shared workstation apps. Install optional KDE apps from Flathub.
 - `server`: the headless admin/operator lane
 
 ## 4. Pick a driver lane if the distro lane supports one
@@ -40,19 +41,19 @@ Boot/GPU qualification remains separate from a successful image build.
 
 The exact supported image list comes from `files/base/runtime/usr/share/current/image-matrix.tsv`; `current rebase` downloads that matrix from GitHub when it builds the picker.
 
-The matrix has 24 public image families backed by 24 x64 and 21 ARM builds.
+The matrix has 32 image families backed by 32 x64 and 28 ARM builds.
 The names below apply to both CPUs wherever the ARM column lists support. Build success and boot/GPU qualification are separate gates.
 
-| Distro / driver | Server | GNOME | COSMIC | ARM equivalents |
-| --- | --- | --- | --- | --- |
-| Alma 9 standard | `alma9-server` | `alma9-gnome` | `alma9-cosmic` | All three |
-| Alma 9 open | `alma9-server-nvidia-open` | `alma9-gnome-nvidia-open` | `alma9-cosmic-nvidia-open` | All three |
-| Alma 9 R580 | `alma9-server-nvidia-580` | `alma9-gnome-nvidia-580` | `alma9-cosmic-nvidia-580` | None |
-| Alma 10 standard | `alma10-server` | `alma10-gnome` | `alma10-cosmic` | All three |
-| Alma 10 open | `alma10-server-nvidia-open` | `alma10-gnome-nvidia-open` | `alma10-cosmic-nvidia-open` | All three |
-| Fedora standard | `fedora-server` | `fedora-gnome` | `fedora-cosmic` | All three |
-| Fedora open | `fedora-server-nvidia-open` | `fedora-gnome-nvidia-open` | `fedora-cosmic-nvidia-open` | All three |
-| Fedora R580 | `fedora-server-nvidia-580` | `fedora-gnome-nvidia-580` | `fedora-cosmic-nvidia-580` | All three |
+| Distro / driver | Server | GNOME | COSMIC | KDE Plasma | ARM equivalents |
+| --- | --- | --- | --- | --- | --- |
+| Alma 9 standard | `alma9-server` | `alma9-gnome` | `alma9-cosmic` | `alma9-kde` | All four |
+| Alma 9 open | `alma9-server-nvidia-open` | `alma9-gnome-nvidia-open` | `alma9-cosmic-nvidia-open` | `alma9-kde-nvidia-open` | All four |
+| Alma 9 R580 | `alma9-server-nvidia-580` | `alma9-gnome-nvidia-580` | `alma9-cosmic-nvidia-580` | `alma9-kde-nvidia-580` | None |
+| Alma 10 standard | `alma10-server` | `alma10-gnome` | `alma10-cosmic` | `alma10-kde` | All four |
+| Alma 10 open | `alma10-server-nvidia-open` | `alma10-gnome-nvidia-open` | `alma10-cosmic-nvidia-open` | `alma10-kde-nvidia-open` | All four |
+| Fedora standard | `fedora-server` | `fedora-gnome` | `fedora-cosmic` | `fedora-kde` | All four |
+| Fedora open | `fedora-server-nvidia-open` | `fedora-gnome-nvidia-open` | `fedora-cosmic-nvidia-open` | `fedora-kde-nvidia-open` | All four |
+| Fedora R580 | `fedora-server-nvidia-580` | `fedora-gnome-nvidia-580` | `fedora-cosmic-nvidia-580` | `fedora-kde-nvidia-580` | All four |
 
 ARM Alma 9 lacks the prebuilt proprietary R580 module-stream contract used by
 x64. Alma 10 has no R580 lane on either architecture. ARM Alma candidates use

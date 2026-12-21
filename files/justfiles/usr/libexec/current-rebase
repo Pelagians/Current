@@ -98,10 +98,8 @@ picker_rows="$(awk -F $'\t' -v native_arch="$machine_arch" -v legacy="$legacy" -
     role_value = $(3 + offset)
     role = toupper(substr(role_value, 1, 1)) substr(role_value, 2)
     environment = $(4 + offset)
-    if (environment == "gnome") {
-      environment = "GNOME"
-    } else if (environment == "cosmic") {
-      environment = "COSMIC"
+    if (environment == "gnome" || environment == "cosmic" || environment == "kde") {
+      environment = toupper(environment)
     } else {
       environment = toupper(substr(environment, 1, 1)) substr(environment, 2)
     }
