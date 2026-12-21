@@ -41,9 +41,7 @@ modules:
           # Flatpak, including hardware-appropriate runtime extensions.
           - com.github.marhkb.Pods
           - io.github.dvlv.boxbuddyrs
-          - io.github.flattool.Ignition
           - io.github.flattool.Warehouse
-          - io.github.giantpinkrobots.flatsweep
           - it.mijorus.gearlever
           - org.gnome.Firmware
           - org.gnome.Logs

@@ -26,3 +26,4 @@ modules:
           - org.kde.gwenview
           - org.kde.haruna
           - org.kde.kamoso
+          - org.kde.okular

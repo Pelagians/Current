@@ -11,6 +11,8 @@ modules:
         - plasma-desktop
         - plasma-systemsettings
         - plasma-systemmonitor
+        - kde-partitionmanager
+        - filelight
         - plasma-milou
         - plasma-breeze
         - breeze-icon-theme

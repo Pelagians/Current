@@ -37,6 +37,11 @@ class RecipeGraph(unittest.TestCase):
         # Check direct selections across the actual recipe graph, including
         # Alma 9's Flatpak replacements and the common system app list.
         roles = {
+            'startup': {'gnome-tweaks', 'cosmic-settings', 'plasma-systemsettings'},
+            'documents': {'org.gnome.Papers', 'org.kde.okular', 'okular', 'evince', 'papers'},
+            'disks': {'gnome-disk-utility', 'cosmic-ext-storage', 'kde-partitionmanager'},
+            'disk usage': {'baobab', 'filelight'},
+            'appimages': {'it.mijorus.gearlever'},
             'files': {'nautilus', 'cosmic-files', 'dolphin'},
             'terminal': {'ptyxis', 'app.devsuite.Ptyxis', 'cosmic-term', 'konsole', 'konsole5'},
             'monitor': {'cosmic-monitor', 'plasma-systemmonitor', 'gnome-system-monitor'},
@@ -65,5 +70,7 @@ class RecipeGraph(unittest.TestCase):
                     matches = [item for item in selections if item in options]
                     self.assertEqual(len(matches), 1, matches)
             apps = [item for item in selections if item.startswith(('app.', 'com.', 'dev.', 'io.', 'it.', 'net.', 'org.'))]
-            self.assertTrue({'com.usebottles.bottles', 'net.nokyan.Resources'}.isdisjoint(apps), row['image'])
+            retired = {'com.usebottles.bottles', 'net.nokyan.Resources',
+                       'io.github.flattool.Ignition', 'io.github.giantpinkrobots.flatsweep'}
+            self.assertFalse(retired.intersection(apps), row['image'])
             self.assertEqual(len(apps), len(set(apps)), row['image'])

@@ -10,7 +10,7 @@ name='Gaming Utilities'
 translate=false
 
 [org/gnome/desktop/app-folders/folders/Applications]
-apps=['com.usebottles.bottles.desktop', 'it.mijorus.gearlever.desktop', 'com.github.tchx84.Flatseal.desktop', 'io.github.flattool.Warehouse.desktop', 'io.github.giantpinkrobots.flatsweep.desktop']
+apps=['com.usebottles.bottles.desktop', 'it.mijorus.gearlever.desktop', 'com.github.tchx84.Flatseal.desktop', 'io.github.flattool.Warehouse.desktop']
 name='Application Tools'
 translate=false
 
@@ -105,7 +105,7 @@ translate=true
 
 [org/gnome/desktop/app-folders/folders/Settings]
 name='Settings'
-apps=['org.gnome.Settings.desktop', 'io.github.flattool.Ignition.desktop', 'org.gnome.tweaks.desktop', 'page.tesk.Refine.desktop', 'io.github.swordpuffin.rewaita.desktop', 'com.mattjakeman.ExtensionManager.desktop', 'page.codeberg.libre_menu_editor.LibreMenuEditor.desktop', 'ca.desrt.dconf-editor.desktop', 'io.github.realmazharhussain.GdmSettings.desktop', 'io.github.vikdevelop.SaveDesktop.desktop', 'io.github.swordpuffin.wardrobe.desktop', 'org.pulseaudio.pavucontrol.desktop', 'io.github.andreibachim.shortcut.desktop']
+apps=['org.gnome.Settings.desktop', 'org.gnome.tweaks.desktop', 'page.tesk.Refine.desktop', 'io.github.swordpuffin.rewaita.desktop', 'com.mattjakeman.ExtensionManager.desktop', 'page.codeberg.libre_menu_editor.LibreMenuEditor.desktop', 'ca.desrt.dconf-editor.desktop', 'io.github.realmazharhussain.GdmSettings.desktop', 'io.github.vikdevelop.SaveDesktop.desktop', 'io.github.swordpuffin.wardrobe.desktop', 'org.pulseaudio.pavucontrol.desktop', 'io.github.andreibachim.shortcut.desktop']
 translate=true
 
 [org/gnome/desktop/app-folders/folders/Downloads]

@@ -17,6 +17,7 @@ modules:
         - cosmic-idle
         - cosmic-launcher
         - cosmic-monitor
+        - baobab
         - cosmic-notifications
         - cosmic-osd
         - cosmic-player

@@ -7,7 +7,6 @@ modules:
         - gnome-screenshot
         - gnome-shell-extension-sound-output-device-chooser
         - gnome-shell-extension-workspace-indicator
-        - gnome-tweaks
 
   # These packaged schemas are still the ones that fail here:
   # - clipboard-indicator

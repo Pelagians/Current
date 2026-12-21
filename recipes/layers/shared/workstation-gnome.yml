@@ -23,6 +23,8 @@ modules:
         - gnome-settings-daemon
         - gnome-shell
         - gnome-system-monitor
+        - gnome-tweaks
+        - baobab
         - gnome-software
         - morewaita-icon-theme
         - nautilus

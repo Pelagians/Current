@@ -20,12 +20,17 @@ This is where the image or an admin can keep a clean shared app set without turn
 
 ## Default workstation apps
 
-All three desktops request Pods, BoxBuddy, Ignition, Warehouse, Flatsweep,
+All three desktops request Pods, BoxBuddy, Warehouse,
 Gear Lever, Firmware, Logs and Mending Wall as managed system Flatpaks.
 Each desktop includes its own system monitor.
 
 | Task | GNOME | COSMIC | KDE Plasma |
 | --- | --- | --- | --- |
+| Startup apps | Tweaks → Startup Applications | Settings → Startup Applications | System Settings → Autostart |
+| PDF documents | Papers | Papers | Okular |
+| Disk management | Disks | COSMIC Storage | KDE Partition Manager |
+| Disk usage | Disk Usage Analyzer | Disk Usage Analyzer | Filelight |
+| System monitor | GNOME System Monitor | COSMIC Monitor | Plasma System Monitor |
 | Files and archives | Files and File Roller | COSMIC Files | Dolphin and Ark |
 | Terminal | Ptyxis | COSMIC Terminal | Konsole |
 | Editing | Text Editor | COSMIC Edit | KWrite |

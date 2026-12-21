@@ -89,7 +89,7 @@ KDE uses Fedora or the existing Alma EPEL and CRB repositories. Each desktop
 transaction names individual RPMs and disables weak dependencies. The shared
 workstation tools and managed Flatpaks stay in place. Dolphin, Konsole, Ark,
 KWrite, KCalc and Spectacle cover everyday tasks. Discover uses the Flatpak
-backend. Gwenview, Haruna and Kamoso use the managed Flathub remote.
+backend. Gwenview, Haruna, Kamoso and Okular use the managed Flathub remote.
 
 Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
 Plasma 6 before `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
