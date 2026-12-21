@@ -130,6 +130,12 @@ success, so another dependency cannot rerun reconciliation during the same boot.
 There are no asynchronous service start/stop calls or mid-reconciliation reloads.
 The ordinary graphical target starts the selected manager after successful repair.
 
+An old manager in `graphical.target.requires` or `multi-user.target.requires`
+can block the entire transaction when that manager is masked. The generator
+shadows those managed dependency links in its early output. Once the new alias
+is verified, the service removes the stale links from `/etc/systemd/system`,
+even if the previous package is gone.
+
 KDE uses `sddm.service` and the Wayland session in `plasma.desktop`.
 GNOME uses `gdm.service`. COSMIC uses `cosmic-greeter.service` with
 `/etc/greetd/cosmic-greeter.toml` on Fedora, Alma 9 and Alma 10. Generic

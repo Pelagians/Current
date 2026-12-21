@@ -23,6 +23,13 @@ for unit in gdm.service cosmic-greeter.service greetd.service sddm.service; do
   if [[ "$unit" != "$selected" ]]; then
     if systemctl is-active --quiet "$unit"; then echo "Competing manager active: $unit" >&2; exit 1; fi
     case "$state" in enabled|enabled-runtime|linked|linked-runtime) echo "Competing manager enabled: $unit" >&2; exit 1 ;; esac
+    # Early masks can hide stale persistent dependencies from is-enabled.
+    for link in /etc/systemd/system/{graphical,multi-user}.target.{wants,requires}/"$unit"; do
+      if [[ -L "$link" && "$(readlink "$link")" != /dev/null ]]; then
+        echo "Persistent competing manager dependency: $link" >&2
+        exit 1
+      fi
+    done
   fi
 done
 journalctl -b --no-pager -u current-workstation-dm-apply.service -u "$selected"
@@ -32,6 +39,10 @@ if [[ "${1:-}" == --system-only ]]; then
 fi
 [[ -n "${XDG_SESSION_ID:-}" ]] || { echo 'Run after graphical login, or use --system-only for ownership checks.' >&2; exit 1; }
 loginctl show-session "$XDG_SESSION_ID" -p Name -p Desktop -p Type -p State
+if [[ "$desktop" == KDE && "$(loginctl show-session "$XDG_SESSION_ID" -p Type --value)" != wayland ]]; then
+  echo 'Expected a Plasma Wayland session' >&2
+  exit 1
+fi
 current_desktop="${XDG_CURRENT_DESKTOP:-}"
 case ";${current_desktop^^};" in
   *";$desktop;"*) ;;

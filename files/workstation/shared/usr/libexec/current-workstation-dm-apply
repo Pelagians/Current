@@ -77,11 +77,21 @@ validate_destination() {
        -x "${root_dir}/usr/bin/sddm" ]] || {
       fail "invalid SDDM executable or ExecStart"; return 1;
     }
-    [[ -r "${root_dir}/etc/pam.d/sddm" || -r "${root_dir}/usr/lib/pam.d/sddm" ]] || {
-      fail "missing SDDM PAM stack"; return 1;
+    local pam
+    for pam in sddm sddm-greeter; do
+      [[ -r "${root_dir}/etc/pam.d/$pam" || -r "${root_dir}/usr/lib/pam.d/$pam" ]] || {
+        fail "missing SDDM PAM stack: $pam"; return 1;
+      }
+    done
+    [[ -x "${root_dir}/usr/bin/sddm-greeter" || -x "${root_dir}/usr/bin/sddm-greeter-qt6" ]] || {
+      fail "missing SDDM greeter"; return 1;
     }
+    for exec_value in /usr/libexec/sddm-helper /usr/libexec/sddm-helper-start-wayland /etc/sddm/wayland-session; do
+      [[ -x "${root_dir}$exec_value" ]] || { fail "missing SDDM executable: $exec_value"; return 1; }
+    done
     local greeter="${root_dir}/usr/lib/sddm/sddm.conf.d/plasma-wayland.conf"
     [[ -r "$greeter" && "$(config_value "$greeter" General DisplayServer)" == wayland &&
+       "$(config_value "$greeter" Wayland CompositorCommand)" =~ ^(/usr/bin/)?kwin_wayland([[:space:]]|$) &&
        -x "${root_dir}/usr/bin/kwin_wayland" ]] || {
       fail "missing SDDM Wayland configuration or compositor"; return 1;
     }
@@ -234,10 +244,33 @@ select_destination() {
   return 1
 }
 
+# A hard dependency on a masked manager prevents systemd from queuing even
+# the repair service. Shadow it for this transaction, then retire it only
+# after successful selection. Leave custom targets and unrelated links alone.
+reconcile_boot_requirements() {
+  local unit="$1" early="${2:-}" directory link target
+  for directory in graphical.target.requires multi-user.target.requires; do
+    [[ ! -L "${root_dir}/etc/systemd/system/$directory" ]] || continue
+    link="${root_dir}/etc/systemd/system/$directory/$unit"
+    [[ -L "$link" ]] || continue
+    target="$(readlink "$link")" || return 1
+    [[ "$target" != /dev/null ]] || continue
+    [[ "$target" == /* ]] || target="/etc/systemd/system/$directory/$target"
+    managed_link_target "$target" || continue
+    if [[ -n "$early" ]]; then
+      mkdir -p "$early/$directory" || return 1
+      ln -s /dev/null "$early/$directory/$unit" || return 1
+    else
+      rm -f "$link" || { fail "failed to retire stale requirement: $link"; return 1; }
+    fi
+  done
+}
+
 retire_competitors() {
   local unit link
   for unit in "${managed_units[@]}"; do
     [[ "$unit" != "$selected" ]] || continue
+    reconcile_boot_requirements "$unit" || return 1
     if [[ -f "${root_dir}/usr/lib/systemd/system/$unit" ]]; then
       persistent_systemctl disable "$unit" || { fail "failed to disable competitor $unit"; return 1; }
     fi
@@ -263,6 +296,7 @@ generate_units() {
   for unit in "${managed_units[@]}"; do
     [[ "$unit" != "$selected" ]] || continue
     ln -s /dev/null "$early/$unit" || return 1
+    reconcile_boot_requirements "$unit" "$early" || return 1
     competitors+=" $unit"
   done
   cat > "$early/$selected.d/50-current-workstation.conf" <<EOF
