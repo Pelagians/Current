@@ -22,6 +22,7 @@ modules:
         - gnome-session
         - gnome-settings-daemon
         - gnome-shell
+        - gnome-system-monitor
         - gnome-software
         - morewaita-icon-theme
         - nautilus

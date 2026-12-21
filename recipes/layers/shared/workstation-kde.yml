@@ -10,6 +10,7 @@ modules:
         - plasma-workspace
         - plasma-desktop
         - plasma-systemsettings
+        - plasma-systemmonitor
         - plasma-milou
         - plasma-breeze
         - breeze-icon-theme
@@ -47,7 +48,7 @@ modules:
         for binary in plasmashell kwin_wayland dolphin konsole ark kwrite kcalc spectacle plasma-discover; do
         command -v "$binary" >/dev/null;
         done;
-        for app in elisa gwenview kate kmail okular plasma-discover-packagekit plasma-systemmonitor; do
+        for app in elisa gwenview kate kmail okular plasma-discover-packagekit; do
         if rpm -q --quiet "$app"; then echo "Unexpected KDE app $app" >&2; exit 1; fi;
         done;
         /usr/libexec/current-workstation-dm-apply --check kde

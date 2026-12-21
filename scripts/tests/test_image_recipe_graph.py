@@ -39,7 +39,7 @@ class RecipeGraph(unittest.TestCase):
         roles = {
             'files': {'nautilus', 'cosmic-files', 'dolphin'},
             'terminal': {'ptyxis', 'app.devsuite.Ptyxis', 'cosmic-term', 'konsole', 'konsole5'},
-            'monitor': {'net.nokyan.Resources', 'cosmic-monitor', 'plasma-systemmonitor', 'gnome-system-monitor'},
+            'monitor': {'cosmic-monitor', 'plasma-systemmonitor', 'gnome-system-monitor'},
             'logs': {'org.gnome.Logs', 'gnome-logs'},
             'firmware': {'org.gnome.Firmware'},
             'editor': {'gnome-text-editor', 'org.gnome.TextEditor', 'cosmic-edit', 'kwrite', 'kate'},
@@ -65,4 +65,5 @@ class RecipeGraph(unittest.TestCase):
                     matches = [item for item in selections if item in options]
                     self.assertEqual(len(matches), 1, matches)
             apps = [item for item in selections if item.startswith(('app.', 'com.', 'dev.', 'io.', 'it.', 'net.', 'org.'))]
+            self.assertTrue({'com.usebottles.bottles', 'net.nokyan.Resources'}.isdisjoint(apps), row['image'])
             self.assertEqual(len(apps), len(set(apps)), row['image'])

@@ -88,7 +88,7 @@ translate=true
 
 [org/gnome/desktop/app-folders/folders/System]
 name='System'
-apps=['org.gnome.Logs.desktop', 'net.nokyan.Resources.desktop', 'com.leinardi.gst.desktop', 'io.github.lact-linux.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.Firmware.desktop', 'setroubleshoot.desktop', 'org.gnome.baobab.desktop', 'org.openrgb.OpenRGB.desktop', 'org.gnome.DejaDup.desktop', 'com.ranfdev.Notify.desktop', 'org.gnome.FileRoller.desktop']
+apps=['org.gnome.Logs.desktop', 'org.gnome.SystemMonitor.desktop', 'com.leinardi.gst.desktop', 'io.github.lact-linux.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.Firmware.desktop', 'setroubleshoot.desktop', 'org.gnome.baobab.desktop', 'org.openrgb.OpenRGB.desktop', 'org.gnome.DejaDup.desktop', 'com.ranfdev.Notify.desktop', 'org.gnome.FileRoller.desktop']
 translate=true
 
 [org/gnome/desktop/app-folders/folders/Programming]

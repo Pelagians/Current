@@ -16,6 +16,7 @@ modules:
         - cosmic-files
         - cosmic-idle
         - cosmic-launcher
+        - cosmic-monitor
         - cosmic-notifications
         - cosmic-osd
         - cosmic-player
@@ -78,7 +79,7 @@ modules:
           command -v cosmic-ext-storage >/dev/null; \
           test -f /usr/share/applications/com.cosmic.ext.Storage.desktop; \
           command -v cosmic-viewer >/dev/null; \
-          rpm -q cosmic-edit cosmic-idle cosmic-player cosmic-viewer cosmic-osk; \
+          rpm -q cosmic-edit cosmic-idle cosmic-monitor cosmic-player cosmic-viewer cosmic-osk; \
           command -v cosmic-greeter-start >/dev/null; \
           command -v cosmic-greeter-daemon >/dev/null; \
           command -v gnome-keyring-daemon >/dev/null; \
