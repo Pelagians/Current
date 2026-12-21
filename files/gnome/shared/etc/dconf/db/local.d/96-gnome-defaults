@@ -1,7 +1,7 @@
 [org/gnome/software]
-allow-updates=false
+allow-updates=true
 download-updates=false
-download-updates-notify=false
+download-updates-notify=true
 
 [org/gnome/desktop/wm/keybindings]
 switch-applications=['<Super>Tab']
