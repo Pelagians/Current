@@ -63,11 +63,11 @@ class NativeRepairs(unittest.TestCase):
                     if args[0] == '-qp':
                         if mutation == 'rpm-metadata':
                             return 'wrong architecture aarch64'
-                        name = Path(args[-1]).name.split('-1.11.0-')[0]
-                        return name + ' 1.11.0-1.el10.current1 x86_64'
+                        name = Path(args[-1]).name.split('-1.12.0-')[0]
+                        return name + ' 1.12.0-1.el10.current1 x86_64'
                     if mutation == 'native-version':
-                        return '1.12.0-1.el10'
-                    return '1.11.0-1.el10' + ('.current1' if installed else '')
+                        return '1.13.0-1.el10'
+                    return '1.12.0-1.el10' + ('.current1' if installed else '')
                 def run(*args, **kwargs):
                     nonlocal installed
                     if mutation == 'install-failure':
@@ -151,7 +151,7 @@ class NativeRepairs(unittest.TestCase):
     def artifacts(self, directory):
         configuration = json.loads((build.INPUTS / 'sources.json').read_text())['alma10']
         for package, source in configuration['packages'].items():
-            rpm = directory / (package + '-1.11.0-1.el10.current1.x86_64.rpm')
+            rpm = directory / (package + '-1.12.0-1.el10.current1.x86_64.rpm')
             rpm.write_bytes(b'synthetic native package')
             receipt = dict(distribution='alma10', package=package, source=source,
                            native_version=source['version'], base=configuration['base'],

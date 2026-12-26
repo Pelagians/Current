@@ -148,13 +148,14 @@ jobs:
           printf '%s' "$REGISTRY_TOKEN" | sudo podman login ghcr.io -u '${{ github.actor }}' --password-stdin
           python3 scripts/prepare-cosmic-repair-candidate.py "$DISTRO" repair-artifacts candidate
           base=$(python3 -c 'import json,sys; print(json.load(open("packages/cosmic-repairs/sources.json"))[sys.argv[1]]["base"])' "$DISTRO")
+          parent_revision=$(python3 -c 'import json,sys; print(json.load(open("packages/cosmic-repairs/sources.json"))[sys.argv[1]]["base_revision"])' "$DISTRO")
           cosign verify --key cosign.pub "$base" > parent-signature.json
           repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${DISTRO}-cosmic"
           channel="br-repair-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           native="${repository}:${channel}-amd64"
           sudo podman build --platform linux/amd64 --file candidate/Containerfile \
             --build-arg "BASE=$base" --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "io.current.repair-base-revision=782560bfcb1a853ac9a6a3d3eeb694438794f7e6" \
+            --label "io.current.repair-base-revision=$parent_revision" \
             --tag "$native" candidate
           sudo podman push --digestfile native-digest.txt "$native"
           digest=$(cat native-digest.txt)

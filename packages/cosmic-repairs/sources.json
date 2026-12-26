@@ -26,49 +26,49 @@
         "patch": "osk-keymap-compat.patch"
       }
     },
-    "base": "ghcr.io/pelagians/alma9-cosmic@sha256:34e78d7a75fd4267693b581bccd6ed95ab86b45868866a7c8efddb08ebe01fbd",
-    "base_revision": "782560bfcb1a853ac9a6a3d3eeb694438794f7e6"
+    "base": "ghcr.io/pelagians/alma9-cosmic@sha256:529cd8eee9cd141c377c89b80961155aeadbea96ea517ce81d706978ffde4d74",
+    "base_revision": "56c836bd33e686909cc4b307094cc69c89d1e51d"
   },
   "alma10": {
     "packages": {
       "cosmic-panel": {
-        "version": "1.11.0-1.el10",
-        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-panel-1.11.0-1.el10.src.rpm",
-        "sha256": "6b238e1cda81dae4d530bf57c4486363197475987f4830c828d9b2a4d51579d5",
+        "version": "1.12.0-1.el10",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-panel-1.12.0-1.el10.src.rpm",
+        "sha256": "248554ac75eec6a2b1aebe157749216b0e6f274cc3a7be9c96159d1e54c80e74",
         "patch": "panel-transparent-repaint.patch"
       },
       "xdg-desktop-portal-cosmic": {
-        "version": "1.11.0-1.el10",
-        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/x/xdg-desktop-portal-cosmic-1.11.0-1.el10.src.rpm",
-        "sha256": "b6080762f85e1a920a7a7abd71b342e05050a69384cb3d182291bb04f6352ba8",
+        "version": "1.12.0-1.el10",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/x/xdg-desktop-portal-cosmic-1.12.0-1.el10.src.rpm",
+        "sha256": "3b0b9dc95efbbe19c1ba40ed8fef018fdd05ec00993fbd40eb39fefae61197e3",
         "patch": "portal-disconnect.patch"
       },
       "cosmic-initial-setup": {
-        "version": "1.11.0-1.el10",
-        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-initial-setup-1.11.0-1.el10.src.rpm",
-        "sha256": "d5addc63679f2c71d4631daf1017a0340d0995405e5c772f8d90690a61b2a0cd",
+        "version": "1.12.0-1.el10",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-initial-setup-1.12.0-1.el10.src.rpm",
+        "sha256": "164f96cbbfda44787c7754d242cc62b42a658315c9bf3cc75b6e4fab8ef3b6af",
         "patch": "setup-bounded-window.patch"
       }
     },
-    "base": "ghcr.io/pelagians/alma10-cosmic@sha256:857fa53942507f107b0a36f20261d55fbc0fe7fd25039c870ea2d5d3950a2d7f",
-    "base_revision": "782560bfcb1a853ac9a6a3d3eeb694438794f7e6"
+    "base": "ghcr.io/pelagians/alma10-cosmic@sha256:162193ca11d06db53fba96560cdba0aba0c52512f6c69ade48169769dec62a1d",
+    "base_revision": "56c836bd33e686909cc4b307094cc69c89d1e51d"
   },
   "fedora": {
     "packages": {
       "xdg-desktop-portal-cosmic": {
-        "version": "1.11.0-2.fc44",
-        "url": "https://kojipkgs.fedoraproject.org/packages/xdg-desktop-portal-cosmic/1.11.0/2.fc44/src/xdg-desktop-portal-cosmic-1.11.0-2.fc44.src.rpm",
-        "sha256": "80cdbeb1a155c8beef01c1cbf18980116e017f9a94541d6be1ce92a9b1ba50e9",
+        "version": "1.12.0-2.fc45",
+        "url": "https://kojipkgs.fedoraproject.org/packages/xdg-desktop-portal-cosmic/1.12.0/2.fc45/src/xdg-desktop-portal-cosmic-1.12.0-2.fc45.src.rpm",
+        "sha256": "055d0447f108cf2b3277dc49ed3fb324baecc2c1f48f0fdc10f78d5ce0a5b209",
         "patch": "portal-disconnect.patch"
       },
       "cosmic-initial-setup": {
-        "version": "1.11.0-2.fc44",
-        "url": "https://kojipkgs.fedoraproject.org/packages/cosmic-initial-setup/1.11.0/2.fc44/src/cosmic-initial-setup-1.11.0-2.fc44.src.rpm",
-        "sha256": "380027b24fb952518959fc60b7aca60bcd802d81d21ea47ce31ba12836dc38a2",
+        "version": "1.12.0-2.fc45",
+        "url": "https://kojipkgs.fedoraproject.org/packages/cosmic-initial-setup/1.12.0/2.fc45/src/cosmic-initial-setup-1.12.0-2.fc45.src.rpm",
+        "sha256": "9d0fc51a591ba3f1462c5c28ff36c9a23c5c9df388020747d7019ed919c95cba",
         "patch": "setup-bounded-window.patch"
       }
     },
-    "base": "ghcr.io/pelagians/fedora-cosmic@sha256:2a2cdbac782fd14ca15b0c5ff74cf7cde8e39f00465a4b97b3b72207c7026fa3",
-    "base_revision": "782560bfcb1a853ac9a6a3d3eeb694438794f7e6"
+    "base": "ghcr.io/pelagians/fedora-cosmic@sha256:3ec884f1a7a5335e1e3e98147c278ac914ef68ba2cb5b9d024700e0949cafe91",
+    "base_revision": "56c836bd33e686909cc4b307094cc69c89d1e51d"
   }
 }
