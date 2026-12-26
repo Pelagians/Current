@@ -477,6 +477,14 @@ class QMP:
             self.call('human-monitor-command', **{'command-line': 'sendkey ' + key + ' 10'})
             time.sleep(delay)
 
+    def wake_greeter(self):
+        # Breeze hides its controls after idle. Move the virtual tablet away
+        # from the password box without clicking or typing into an unknown UI.
+        for x in (3000, 5000):
+            self.call('input-send-event', events=[
+                {'type': 'abs', 'data': {'axis': 'x', 'value': x}},
+                {'type': 'abs', 'data': {'axis': 'y', 'value': 5000}}])
+
     def click(self, x, y, width, height):
         if not (0 <= x < width and 0 <= y < height):
             raise ValueError('Pointer coordinate is outside the VM screenshot')
@@ -711,7 +719,12 @@ def run(args):
         def login(bootstrap, recovery=False):
             console_password(vm.serial)
             vm.serial.sendline(password)
-            started_setup = vm.serial.expect(['Current initial setup', SHELL_PROMPT]) == 0
+            result = vm.serial.expect(['Current initial setup', SHELL_PROMPT, 'current-vm login:'])
+            if result == 2:
+                if args.trace_login:
+                    vm.serial.expect(['VM_LOGIN_DIAGNOSTICS_END', pexpect.TIMEOUT], timeout=90)
+                raise RuntimeError('Console login rejected after authentication. Inspect the guest serial log')
+            started_setup = result == 0
             if bootstrap and not started_setup:
                 raise RuntimeError('Bootstrap login did not automatically launch setup')
             if started_setup:
@@ -1093,6 +1106,9 @@ def run(args):
             deadline = time.monotonic() + 180
             words = []
             while time.monotonic() < deadline:
+                if desktop == 'kde':
+                    vm.qmp.wake_greeter()
+                    time.sleep(2)
                 vm.screenshot(stage + '-greeter')
                 path = evidence / (stage + '-greeter.png')
                 options = ['--psm', '11'] if desktop == 'kde' else []
@@ -1116,6 +1132,7 @@ def run(args):
                     break
                 time.sleep(5)
             else:
+                graphical_diagnostics(stage)
                 raise RuntimeError('No recognizable ' + desktop + ' greeter; inspect screenshot and manager journal')
             if desktop == 'gnome':
                 user = next((w for w in words if w[11].lower() == 'currenttest'), None)

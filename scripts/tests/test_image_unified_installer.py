@@ -227,6 +227,15 @@ class UnifiedISO(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 vm.bootc_document(output)
 
+    def test_greeter_wake_only_moves_the_tablet(self):
+        qmp = vm.QMP.__new__(vm.QMP)
+        qmp.call = Mock()
+        qmp.wake_greeter()
+        self.assertEqual(qmp.call.call_count, 2)
+        for invocation in qmp.call.call_args_list:
+            self.assertEqual(invocation.args, ('input-send-event',))
+            self.assertEqual([e['type'] for e in invocation.kwargs['events']], ['abs', 'abs'])
+
     def test_vm_absolute_pointer_stays_inside_screenshot(self):
         calls = []
         qmp = vm.QMP.__new__(vm.QMP)
