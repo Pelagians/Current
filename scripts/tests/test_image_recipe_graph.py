@@ -10,6 +10,13 @@ import image_matrix as matrix
 
 
 class RecipeGraph(unittest.TestCase):
+    def test_kde_theme_is_a_vendor_default_with_a_checked_native_wallpaper(self):
+        defaults = matrix.ROOT / 'files/kde/shared/usr/lib/sddm/sddm.conf.d/zz-current-theme.conf'
+        self.assertIn('[Theme]\nCurrent=breeze\n', defaults.read_text())
+        layer = (matrix.ROOT / 'recipes/layers/shared/workstation-kde.yml').read_text()
+        self.assertIn('/usr/share/sddm/themes/breeze/Main.qml', layer)
+        self.assertIn('/usr/share/sddm/themes/breeze/theme.conf', layer)
+
     def test_nested_includes_preserve_order_and_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
