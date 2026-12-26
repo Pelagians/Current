@@ -39,5 +39,17 @@ mkdir -p "$(realpath /root)" /var/mnt
 mapfile -t kernels < <(find /usr/lib/modules -mindepth 2 -maxdepth 2 -name vmlinuz)
 [[ "${#kernels[@]}" = 1 ]]
 kernel="$(basename "$(dirname "${kernels[0]}")")"
-DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly --add anaconda \
-  "/usr/lib/modules/$kernel/initramfs.img" "$kernel"
+# This live ISO has no bootc deployment. Anaconda mounts stage2 via its
+# dracut mount hook, without a sysroot.mount unit. Since bootc 1.17.6 the
+# composefs setup service pulls in that unit via initrd-root-fs.target.requires
+# before its kernel command line condition is evaluated. Keep bootc's dracut
+# module in the separately built installed payload, never in the live initrd.
+initrd="/usr/lib/modules/$kernel/initramfs.img"
+DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly --add anaconda --omit bootc \
+  "$initrd" "$kernel"
+modules=$(lsinitrd -m "$initrd")
+grep -Fxq anaconda <<< "$modules"
+if grep -Fxq bootc <<< "$modules"; then
+  echo 'Unexpected bootc deployment module in live installer initrd' >&2
+  exit 1
+fi
