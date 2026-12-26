@@ -307,6 +307,41 @@ def sddm_password_field(tsv, width, height):
     return None
 
 
+def login_probe():
+    """Test-only observer. Remain silent on a healthy boot and never change policy."""
+    return r"""[Unit]
+Description=Current disposable guest login failure diagnostics
+After=systemd-journald.service
+
+[Service]
+Type=simple
+ExecStart=:/bin/bash -c 'sleep 40; \
+    if systemctl is-active --quiet dbus.service && systemctl is-active --quiet systemd-logind.service; \
+    then exit 0; \
+    fi; \
+    echo VM_LOGIN_DIAGNOSTICS; \
+    getenforce; \
+    rpm -q selinux-policy-targeted libselinux dbus-broker; \
+    getent passwd currenttest dbus; \
+    journalctl -b --no-pager -n 80 -u dbus-broker.service -u systemd-logind.service -u serial-getty@ttyS0.service; \
+    journalctl -b --no-pager -n 30 -g "avc:|SELinux|pam_selinux"; \
+    ls -Zld /etc/selinux /etc/selinux/targeted /etc/selinux/targeted/contexts /etc/selinux/targeted/contexts/users /etc/passwd; \
+    for path in selinux/config selinux/targeted/{seusers,contexts/{default_contexts,users/unconfined_u,dbus_contexts},policy/policy.*} dbus-1/system.conf; \
+    do \
+        ls -lZ /etc/$path /usr/etc/$path; \
+    sha256sum /etc/$path /usr/etc/$path; \
+    done; \
+    ostree admin config-diff | grep -E "selinux|dbus"; \
+    echo VM_LOGIN_DIAGNOSTICS_END'
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
 def session_probe():
     # This runs only through the real desktop's XDG autostart after greeter
     # password authentication. Never manufacture DISPLAY or desktop variables.
@@ -1305,6 +1340,9 @@ def run(args):
             target_desktop = workstation_target(args.distribution, args.desktop, args.target_distribution,
                                                 args.target_desktop) if args.scenario == 'workstation-flow' else None
             target_name = target_distribution + '-' + (target_desktop or 'server')
+            if args.trace_login:
+                put_guest('~/current-vm-login.service', login_probe())
+                command('sudo install -m 0644 ~/current-vm-login.service /etc/systemd/system/current-vm-login.service && sudo systemctl enable current-vm-login.service')
             staged = command(shlex.join(['sudo', 'current', 'rebase', '--image', target_name,
                                          '--channel', args.target_channel or args.channel,
                                          '--revision', args.image_revision]), timeout=3600)
@@ -1411,6 +1449,7 @@ if __name__ == '__main__':
     parser.add_argument('--target-desktop', choices=DESKTOP_CHOICE)
     parser.add_argument('--image-revision', required=True)
     parser.add_argument('--scenario', choices=('server-flow', 'reject-btrfs', 'bootstrap-reboot', 'workstation-flow', 'rebase-flow'), default='server-flow')
+    parser.add_argument('--trace-login', action='store_true', help='In the disposable rebase guest, log policy metadata to serial if D-Bus or logind fails')
     parser.add_argument('--trace-initrd', action='store_true', help='Capture initrd unit and QEMU progress diagnostics for stalled automated installs')
     parser.add_argument('--require-mdns', action='store_true', help='Require native provider/default mDNS lookups and no Avahi startup warnings')
     parser.add_argument('--require-clean-avahi', action='store_true', help='Reject original Avahi NSS/resolver warnings at every bootstrap and destination checkpoint')

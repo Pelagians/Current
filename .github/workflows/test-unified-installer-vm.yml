@@ -3,6 +3,10 @@ name: Qualify unified installer in disposable UEFI VM
 on:
   workflow_dispatch:
     inputs:
+      trace_login:
+        type: boolean
+        description: Observe failed D-Bus or logind startup on the disposable rebase guest
+        default: false
       trace_initrd:
         type: boolean
         description: Capture initrd job and virtual device diagnostics on the automated boot
@@ -127,6 +131,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Exercise original ISO and first boot on a new virtual disk
         env:
+          TRACE_LOGIN: ${{ inputs.trace_login }}
           TRACE_INITRD: ${{ inputs.trace_initrd }}
           ISO_REVISION: ${{ inputs.iso_revision }}
           DISTRIBUTION: ${{ inputs.distribution || 'fedora' }}
@@ -139,6 +144,7 @@ jobs:
           IMAGE_REVISION: ${{ inputs.image_revision }}
         run: |
           extra=()
+          if [[ "$TRACE_LOGIN" == true ]]; then extra+=(--trace-login); fi
           if [[ "$TRACE_INITRD" == true ]]; then extra+=(--trace-initrd); fi
           scenario="$SCENARIO"
           if [[ "$scenario" == workstation-mdns-flow ]]; then scenario=workstation-flow; extra+=(--require-mdns --expect-locale en_US.UTF-8 --require-clean-avahi); fi

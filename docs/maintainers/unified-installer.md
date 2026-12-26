@@ -15,6 +15,29 @@ ordinary target reboot and rollback login evidence for every pair. Inspect
 Flatpak snapshots separately from session success. Retest graphical login on
 real hardware before claiming any GPU qualification.
 
+### Fedora 44 live boot regression
+
+Quay withdrew the original Fedora 44 index. The replacement 44.20261226.0
+base contains bootc 1.17.6. With the updated base, both
+[installation](https://github.com/Pelagians/Current/actions/runs/52016640730)
+and [negative storage](https://github.com/Pelagians/Current/actions/runs/52016641877)
+guests stopped after dracut pre-pivot. Discard the ISOs from run `52015251990`.
+In the [diagnostic guest](https://github.com/Pelagians/Current/actions/runs/52019941034)
+the initrd manager discarded the `bootc-root-setup.service`,
+`initrd-root-fs.target` and `initrd-parse-etc.service` jobs with
+`Unit sysroot.mount not found`. The extracted x86_64 ISO initrd contained
+the [new required dependency](https://github.com/bootc-dev/bootc/commit/3a4b3d183ac77e6aefe25e2cf370f788e666d228).
+Anaconda mounts its live stage through a dracut hook without a deployment
+or that mount unit. To reproduce the trace, enable `trace_initrd` for a VM
+dispatch. Only the automated boot adds console tracing.
+
+The installer now omits the bootc deployment module from its live initrd
+and checks the resulting module list at build time. Anaconda still uses bootc
+to install the verified payload. The bootstrap and normal images keep their
+deployment modules. Use native Ubuntu 24.04 builders on both architectures.
+[The 26.04 x86_64 runner](https://github.com/Pelagians/Current/actions/runs/52013046474)
+failed while osbuild mounted the containers-storage source.
+
 ## Initial audit and implementation layout — 2026-10-20
 
 Baseline: stable e71fb4b0. The Alma 10 Anaconda installer already separates its
