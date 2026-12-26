@@ -611,15 +611,19 @@ def run(args):
             output = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', vm.serial.before)
             if 'error:' in output.lower():
                 raise RuntimeError('GRUB rejected command: ' + output)
+        # Only the automated boot uses a serial console. Surface the last
+        # initrd job if a guest stalls before Anaconda starts.
+        trace = ' rd.systemd.log_level=debug rd.systemd.log_target=console rd.systemd.show_status=1 rd.plymouth=0' if args.trace_initrd else ''
         grub('linux (cd0)/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Current-Installer '
                            f'inst.ks=http://10.0.2.2:{server.server_port}/test.ks inst.graphical '
-                           'ip=dhcp console=tty0 console=ttyS0,115200n8 selinux=1 enforcing=0')
+                           'ip=dhcp console=tty0 console=ttyS0,115200n8 selinux=1 enforcing=0' + trace)
         grub('initrd (cd0)/images/pxeboot/initrd.img')
         vm.serial.send('boot\r')
         if vm.serial.expect(['Linux version', 'error:'], timeout=120):
             raise RuntimeError('GRUB could not start the installation kernel')
         record('Installation kernel started through original ISO UEFI GRUB with test-only Kickstart answers')
         # Keep reading serial output and preserve screenshots even on installer failure.
+        next_trace = time.monotonic() + 85
         deadline = time.monotonic() + (600 if args.scenario == 'reject-btrfs' else 1800)
         while time.monotonic() < deadline:
             result = vm.serial.expect(['current-vm login:', pexpect.TIMEOUT, pexpect.EOF], timeout=45)
@@ -644,6 +648,11 @@ def run(args):
                 break
             if result == 2:
                 raise RuntimeError('VM serial disconnected during installation')
+            if args.trace_initrd and time.monotonic() >= next_trace:
+                next_trace = time.monotonic() + 85
+                with (evidence / 'installation-monitor.log').open('a') as monitor:
+                    for query in ('info status', 'info cpus', 'info irq', 'info blockstats'):
+                        monitor.write(vm.qmp.call('human-monitor-command', **{'command-line': query}))
             print('Waiting for installed authenticated login...', flush=True)
         else:
             raise RuntimeError('Installation/login deadline exceeded; inspect Anaconda logs and screenshot')
@@ -1390,6 +1399,7 @@ if __name__ == '__main__':
     parser.add_argument('--target-desktop', choices=DESKTOP_CHOICE)
     parser.add_argument('--image-revision', required=True)
     parser.add_argument('--scenario', choices=('server-flow', 'reject-btrfs', 'bootstrap-reboot', 'workstation-flow', 'rebase-flow'), default='server-flow')
+    parser.add_argument('--trace-initrd', action='store_true', help='Capture initrd unit and QEMU progress diagnostics for stalled automated installs')
     parser.add_argument('--require-mdns', action='store_true', help='Require native provider/default mDNS lookups and no Avahi startup warnings')
     parser.add_argument('--require-clean-avahi', action='store_true', help='Reject original Avahi NSS/resolver warnings at every bootstrap and destination checkpoint')
     parser.add_argument('--expect-locale', help='Require this selected locale in native configuration, libc and graphical sessions')

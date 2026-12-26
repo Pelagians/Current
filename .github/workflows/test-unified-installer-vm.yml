@@ -3,6 +3,10 @@ name: Qualify unified installer in disposable UEFI VM
 on:
   workflow_dispatch:
     inputs:
+      trace_initrd:
+        type: boolean
+        description: Capture initrd job and virtual device diagnostics on the automated boot
+        default: false
       iso_run:
         description: Successful unified ISO workflow run ID
         required: true
@@ -123,6 +127,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Exercise original ISO and first boot on a new virtual disk
         env:
+          TRACE_INITRD: ${{ inputs.trace_initrd }}
           ISO_REVISION: ${{ inputs.iso_revision }}
           DISTRIBUTION: ${{ inputs.distribution || 'fedora' }}
           CHANNEL: ${{ inputs.channel || 'br-codex_unified-installer' }}
@@ -134,6 +139,7 @@ jobs:
           IMAGE_REVISION: ${{ inputs.image_revision }}
         run: |
           extra=()
+          if [[ "$TRACE_INITRD" == true ]]; then extra+=(--trace-initrd); fi
           scenario="$SCENARIO"
           if [[ "$scenario" == workstation-mdns-flow ]]; then scenario=workstation-flow; extra+=(--require-mdns --expect-locale en_US.UTF-8 --require-clean-avahi); fi
           if [[ "$scenario" == bootstrap-locale-reboot ]]; then scenario=bootstrap-reboot; extra+=(--expect-locale en_US.UTF-8 --require-clean-avahi); fi
