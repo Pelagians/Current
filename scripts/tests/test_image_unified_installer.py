@@ -200,6 +200,14 @@ class UnifiedISO(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'requested image'):
             vm.staged_rebase(marker.replace('a' * 64, 'c' * 64, 1), 'alma9-server', 'b' * 40)
 
+    def test_authenticated_serial_shell_prompt_formats(self):
+        for prompt in ('[currenttest@current-vm ~]$ ', 'currenttest@current-vm:~$ ',
+                       '\x1b[32mcurrenttest@current-vm\x1b[0m:\x1b[32m~\x1b[0m$ '):
+            self.assertRegex(prompt, vm.SHELL_PROMPT)
+        for prompt in ('current-vm login: currenttest', 'root@current-vm:~# ',
+                       'currenttest@current-vm:~', 'currenttest@other:~$ ', 'Password: '):
+            self.assertNotRegex(prompt, vm.SHELL_PROMPT)
+
     def test_vm_rollback_identifies_repository_and_native_digest(self):
         digest = 'sha256:' + 'a' * 64
         ref = 'ghcr.io/pelagians/fedora-kde@' + digest

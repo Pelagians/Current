@@ -30,6 +30,10 @@ import uuid
 # truncated record must still fail. The leading newline excludes command echo.
 _AUDIT_INSERTION = r'(?:\[\s*[0-9]+\.[0-9]+\] audit: [^\r\n]*\r?\n)*'
 COMMAND_RC = r'\r?\n' + _AUDIT_INSERTION.join(map(re.escape, 'VM_RC=')) + _AUDIT_INSERTION + r'([0-9]+)'
+# EL and Fedora 44 use [user@host dir]$. Fedora 45 uses a colored
+# user@host:~$. Match only the disposable account and the actual shell prompt.
+SHELL_PROMPT = (r'(?:\[currenttest@current-vm [^\r\n]*\]'
+                r'|currenttest@current-vm(?:\x1b\[[0-9;]*m)*:(?:\x1b\[[0-9;]*m)*~(?:\x1b\[[0-9;]*m)*)\$ ')
 DESKTOP_CHOICE = {'gnome': '1', 'cosmic': '2', 'kde': '3'}
 RESTART_SETUP = 'Start setup again on this bootstrap?'
 
@@ -672,8 +676,7 @@ def run(args):
         def login(bootstrap, recovery=False):
             console_password(vm.serial)
             vm.serial.sendline(password)
-            shell_prompt = r'\[currenttest@current-vm [^\r\n]*\]\$ '
-            started_setup = vm.serial.expect(['Current initial setup', shell_prompt]) == 0
+            started_setup = vm.serial.expect(['Current initial setup', SHELL_PROMPT]) == 0
             if bootstrap and not started_setup:
                 raise RuntimeError('Bootstrap login did not automatically launch setup')
             if started_setup:
@@ -691,7 +694,7 @@ def run(args):
                 if step < 2:
                     vm.serial.sendline('q')
                     vm.serial.expect('Setup paused')
-                vm.serial.expect(shell_prompt)
+                vm.serial.expect(SHELL_PROMPT)
             # sudo can flush queued TTY input while returning to the shell. Wait
             # for bash, not the wizard's final message, before issuing commands.
             # Disable echo and prompt hooks; encode the first prompt character so
