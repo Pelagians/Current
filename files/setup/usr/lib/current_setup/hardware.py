@@ -1,6 +1,7 @@
 """Read-only discovery and deterministic recommendations, independent of UI."""
 import json
 import platform
+import re
 from pathlib import Path
 
 from .matrix import DESKTOPS, load_rows
@@ -26,12 +27,12 @@ def discover(root=Path('/'), architecture=None):
     flags = set.intersection(*flag_sets) if flag_sets else set()
     gpus = []
     for device in sorted((root / 'sys/bus/pci/devices').glob('*')):
-        if not read(device / 'class').startswith('0x03'):
+        if not read(device / 'class').lower().startswith('0x03'):
             continue
-        gpus.append({'slot': device.name, 'vendor': read(device / 'vendor').removeprefix('0x'),
-                     'device': read(device / 'device').removeprefix('0x'),
-                     'subsystem_vendor': read(device / 'subsystem_vendor').removeprefix('0x'),
-                     'subsystem_device': read(device / 'subsystem_device').removeprefix('0x')})
+        gpus.append({'slot': device.name, 'vendor': read(device / 'vendor').lower().removeprefix('0x'),
+                     'device': read(device / 'device').lower().removeprefix('0x'),
+                     'subsystem_vendor': read(device / 'subsystem_vendor').lower().removeprefix('0x'),
+                     'subsystem_device': read(device / 'subsystem_device').lower().removeprefix('0x')})
     uefi = (root / 'sys/firmware/efi').is_dir()
     secure = 'unknown'
     for efivar in (root / 'sys/firmware/efi/efivars').glob('SecureBoot-*'):
@@ -53,16 +54,60 @@ def discover(root=Path('/'), architecture=None):
 def catalogue(matrix_path, compatibility_path):
     rows = load_rows(matrix_path)
     data = json.loads(compatibility_path.read_text())
-    if (data.get('schema') != 1 or data.get('qualification') != 'experimental'
+    if (not isinstance(data, dict) or data.get('schema') != 2 or data.get('qualification') != 'experimental'
             or data.get('cpu_levels') != {'fedora': 1, 'alma9': 2, 'alma10': 3}
-            or not isinstance(data.get('nvidia'), dict)):
+            or not isinstance(data.get('nvidia_versions'), dict)
+            or set(data['nvidia_versions']) != {'nvidia-open', 'nvidia-580'}
+            or not isinstance(data.get('nvidia'), dict) or not data['nvidia']):
         raise ValueError('Unsupported or missing compatibility metadata')
     for device, info in data['nvidia'].items():
-        if (len(device) != 4 or any(c not in '0123456789abcdef' for c in device)
-                or not info.get('name') or not info.get('drivers')
-                or not set(info['drivers']) <= {'nvidia-open', 'nvidia-580'}):
+        if (not re.fullmatch(r'[0-9a-f]{4}(?::[0-9a-f]{4}:[0-9a-f]{4})?', device)
+                or not isinstance(info, dict) or not isinstance(info.get('name'), str) or not info['name']
+                or info.get('drivers') not in (['nvidia-open'], ['nvidia-580'], ['nvidia-open', 'nvidia-580'])):
             raise ValueError('Invalid NVIDIA compatibility entry')
     return rows, data
+
+
+def gpu_driver(hardware, compatibility, warnings):
+    """Pick one native variant for the whole machine, or require manual fallback."""
+    devices = hardware['gpus']
+    if len(devices) > 1:
+        warnings.append('Multiple GPUs detected. Hybrid graphics and display routing need hardware qualification.')
+    reasons = []
+    common = {'nvidia-open', 'nvidia-580'}
+    nvidia = False
+    manual = False
+    for gpu in devices:
+        vendor = gpu['vendor'].lower()
+        if vendor != '10de':
+            if vendor not in ('1002', '8086', '1af4', '1234'):
+                manual = True
+                warnings.append('Unknown graphics vendor. Display support is unqualified.')
+            continue
+        nvidia = True
+        key = ':'.join(gpu.get(field, '').lower() for field in ('device', 'subsystem_vendor', 'subsystem_device'))
+        table = compatibility['nvidia']
+        record = table.get(key) or table.get(gpu['device'].lower())
+        if record is None:
+            warnings.append(f'No matching NVIDIA PCI record for 10de:{key.rstrip(":")}. '
+                            'Only manual standard fallback is available.')
+            common.clear()
+            manual = True
+            continue
+        reasons.append(f"NVIDIA {record['name']} ({gpu['device']}) matches " + ', '.join(record['drivers']))
+        common.intersection_update(record['drivers'])
+    if not nvidia:
+        reasons.append('No NVIDIA display controller detected. Use the standard image.')
+        return 'standard', manual, reasons
+    if not common and not manual:
+        warnings.append('No NVIDIA driver supports all detected GPUs together. Only manual standard fallback is available.')
+    if hardware['secure_boot'] != 'disabled':
+        warnings.append('NVIDIA module signing and enrollment are unqualified with Secure Boot enabled or unknown. '
+                        'Only manual standard fallback is available.')
+        common.clear()
+    if not common:
+        return 'standard', True, reasons
+    return ('nvidia-open' if 'nvidia-open' in common else 'nvidia-580'), manual, reasons
 
 
 def recommend(hardware, rows, compatibility, distribution='auto', role='server', desktop='gnome'):
@@ -83,28 +128,15 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
         warnings.append('Generic ARM64 UEFI candidate only; board firmware and boot support are unqualified.')
     if hardware['secure_boot'] == 'unknown':
         warnings.append('Secure Boot status could not be read.')
-    nvidia = [gpu for gpu in hardware['gpus'] if gpu['vendor'] == '10de']
-    known = [compatibility['nvidia'].get(gpu['device']) for gpu in nvidia]
-    drivers = {'standard'}
-    manual = False
-    if nvidia:
-        if all(known):
-            drivers |= set.intersection(*(set(item['drivers']) for item in known))
-        else:
-            manual = True
-            warnings.append('Unknown NVIDIA PCI ID: no proprietary/open driver compatibility asserted. '
-                            'Only the standard image fallback is offered; display/acceleration may not work.')
-        if hardware['secure_boot'] != 'disabled':
-            drivers = {'standard'}
-            manual = True
-            warnings.append('NVIDIA module signing/key enrollment is unqualified with Secure Boot enabled or unknown. '
-                            'Only the standard fallback is offered.')
-    if any(gpu['vendor'] not in ('10de', '1002', '8086', '1af4', '1234') for gpu in hardware['gpus']):
-        manual = True
-        warnings.append('Unknown graphics vendor: standard driver support is unqualified.')
-    if len(hardware['gpus']) > 1:
-        warnings.append('Multiple GPUs detected; hybrid graphics and display routing need hardware qualification.')
+    driver, manual, gpu_reasons = gpu_driver(hardware, compatibility, warnings)
     environment = 'server' if role == 'server' else desktop
+    lane = [r for r in rows if r['role'] == role and r['environment'] == environment
+            and r['architecture'] == arch and (distribution == 'auto' or r['platform'] == distribution)]
+    if driver != 'standard' and lane and not any(r['driver'] == driver for r in lane):
+        warnings.append(f'No {driver} image for this distribution and architecture. '
+                        'Change distribution or explicitly select standard without NVIDIA acceleration.')
+        driver = 'standard'
+        manual = True
     candidates = []
     rejected = []
     for row in rows:
@@ -115,8 +147,8 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
             reasons.append('Architecture mismatch')
         if distribution != 'auto' and row['platform'] != distribution:
             continue
-        if row['driver'] not in drivers:
-            reasons.append('Driver not compatible with all detected GPUs or Secure Boot state')
+        if row['driver'] != driver:
+            reasons.append(f'Filtered by GPU selection and Secure Boot policy ({driver})')
         if arch == 'x86_64' and compatibility['cpu_levels'][row['platform']] > 1:
             level = hardware['cpu_level']
             if level is None or level < compatibility['cpu_levels'][row['platform']]:
@@ -129,15 +161,13 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
             notes.append('Cross-distribution switch: bootloader, SELinux, network and retained /etc need VM qualification.')
         if arch == 'aarch64' and row['platform'].startswith('alma'):
             notes.append('Alma ARM uses supplemental package sources; see arm-image-lanes.md.')
-        if row['driver'] == 'standard' and nvidia:
+        if driver == 'standard' and any(g['vendor'].lower() == '10de' for g in hardware['gpus']):
             notes.append('Standard fallback does not promise NVIDIA acceleration or a working graphical login.')
         candidates.append(dict(row, reference=f"ghcr.io/pelagians/{row['image']}:latest",
                                compatibility='experimental', build_status='inventory-only', boot_qualified=False, driver_qualified=False,
                                warnings=notes, reasons=['Matches native architecture and requested role/desktop',
-                               'CPU and known GPU constraints passed; this is not a boot or rendering test']))
-    # Prefer staying on Fedora during initial qualification, then open, R580, standard.
-    candidates.sort(key=lambda row: (('fedora', 'alma10', 'alma9').index(row['platform']),
-                                    ('nvidia-open', 'nvidia-580', 'standard').index(row['driver'])))
+                               'Meets native CPU requirements', *gpu_reasons]))
+    candidates.sort(key=lambda row: ('fedora', 'alma10', 'alma9').index(row['platform']))
     return {'schema': 1, 'hardware': hardware, 'preferences': {'distribution': distribution,
             'role': role, 'desktop': desktop}, 'recommended': None if manual or not candidates else candidates[0],
             'candidates': candidates, 'rejected': rejected, 'warnings': warnings, 'blocked': blocked,

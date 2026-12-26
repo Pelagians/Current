@@ -67,7 +67,10 @@ class Selection(unittest.TestCase):
             self.assertEqual(result['recommended']['driver'], driver)
             self.assertEqual(result['recommended']['environment'], 'cosmic')
         self.gpu('10de', '1b80')
-        self.assertEqual(self.select(distribution='alma10')['recommended']['driver'], 'standard')
+        fallback = self.select(distribution='alma10')
+        self.assertIsNone(fallback['recommended'])
+        self.assertTrue(fallback['manual_selection_required'])
+        self.assertEqual([r['driver'] for r in fallback['candidates']], ['standard'])
 
     def test_unknown_nvidia_requires_manual_standard_fallback(self):
         self.gpu('10de', 'ffff')
