@@ -253,6 +253,15 @@ def bootc_document(output):
     return document
 
 
+def boot_identity(slot):
+    """Both the selected repository and the native content must survive a reboot."""
+    reference = slot.get('image', {}).get('image')
+    digest = slot.get('imageDigest')
+    if not reference or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest or ''):
+        raise RuntimeError('Missing booted reference or malformed native digest')
+    return reference, digest
+
+
 def staged_rebase(output, image, revision):
     lines = re.findall(r'^REBASE_STAGED=(\{[^\r\n]+\})\r?$', terminal_text(output), re.MULTILINE)
     if len(lines) != 1:
@@ -1167,7 +1176,7 @@ def run(args):
             command('sudo -v')
             (evidence / (stage + '-finalization.log')).write_text(command('sudo journalctl -b -1 -u ostree-finalize-staged.service --no-pager'))
             slot = booted(stage)
-            if slot['imageDigest'] != expected['imageDigest']:
+            if boot_identity(slot) != expected:
                 raise RuntimeError('Unexpected booted image at ' + stage + ': ' + json.dumps(slot))
             if recovery:
                 exercise_recovery()
@@ -1299,16 +1308,16 @@ def run(args):
             (evidence / 'rebase-staging.log').write_text(staged)
             target = staged_rebase(staged, target_name, args.image_revision)
             report['rebase_target'] = target
-            expected = {'imageDigest': target['digest']}
+            expected = target['target'], target['digest']
             reboot_to('rebase-target', target_distribution, expected, target_desktop)
             reboot_to('rebase-target-reboot', target_distribution, expected, target_desktop)
             command('sudo bootc rollback')
-            reboot_to('rebase-rollback', args.distribution, source_image, args.desktop if args.scenario == 'workstation-flow' else None)
+            reboot_to('rebase-rollback', args.distribution, boot_identity(source_image), args.desktop if args.scenario == 'workstation-flow' else None)
             record('Rebase, ordinary target reboot and exact source rollback retained account/data/network and enforcing SELinux')
             # A final Fedora reader verifies archives produced across older/newer
             # systemd versions, after source rollback was already qualified.
             command('sudo bootc switch --enforce-container-sigpolicy --retain ' + shlex.quote(receipt['payload']), timeout=1800)
-            reboot_to('recovery-bootstrap', 'fedora', bootstrap_image)
+            reboot_to('recovery-bootstrap', 'fedora', boot_identity(bootstrap_image))
             diagnostics('journal-final', 'fedora', verify_deferred=True)
             # Read with the original bootstrap's newer systemd. An EL9 reader
             # cannot reliably read every Fedora journal format. Exact native
@@ -1348,7 +1357,7 @@ def run(args):
         request_reboot()
         vm.serial.expect('current-vm login:', timeout=600)
         login(True, recovery=True)
-        if booted('rollback')['imageDigest'] != bootstrap_image['imageDigest']:
+        if boot_identity(booted('rollback')) != boot_identity(bootstrap_image):
             raise RuntimeError('Rollback did not return to the original bootstrap')
         exercise_recovery()
         diagnostics('rollback')

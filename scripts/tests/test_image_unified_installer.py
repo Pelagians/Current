@@ -200,6 +200,17 @@ class UnifiedISO(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'requested image'):
             vm.staged_rebase(marker.replace('a' * 64, 'c' * 64, 1), 'alma9-server', 'b' * 40)
 
+    def test_vm_rollback_identifies_repository_and_native_digest(self):
+        digest = 'sha256:' + 'a' * 64
+        ref = 'ghcr.io/pelagians/fedora-kde@' + digest
+        slot = {'image': {'image': ref}, 'imageDigest': digest}
+        self.assertEqual(vm.boot_identity(slot), (ref, digest))
+        other = dict(slot, image={'image': ref.replace('fedora-kde', 'alma9-kde')})
+        self.assertNotEqual(vm.boot_identity(slot), vm.boot_identity(other))
+        for invalid in (dict(slot, image={}), dict(slot, imageDigest='sha256:abc')):
+            with self.assertRaises(RuntimeError):
+                vm.boot_identity(invalid)
+
     def test_vm_bootc_response_requires_a_real_native_digest(self):
         document = {'apiVersion': 'org.containers.bootc/v1', 'status': {'booted': {
             'image': {'imageDigest': 'sha256:' + 'a' * 64}}}}
