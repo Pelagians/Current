@@ -152,11 +152,11 @@ bluebuild generate --platform linux/arm64 recipes/images/server/fedora/server.ym
 bluebuild build --platform linux/arm64 --no-sign recipes/images/server/fedora/server.yml
 ```
 
-The architecture tests exercise the actual rebase shell with isolated curl,
-fzf, uname and sudo stubs, including rejection of mismatched image names and
-selection of all four Fedora ARM R580 references, plus matrix validation,
-role/architecture filtering and the CUDA repository bootstrap with isolated
-curl/dnf/uname stubs.
+The architecture tests exercise the installed picker against synthetic sysfs
+and CPU data with curl, fzf and sudo stubs. They cover name mismatches, GPU
+filtering and all four Fedora ARM R580 references. Separate backend tests mock
+bootc and registry metadata. The CUDA repository bootstrap uses isolated
+curl, dnf and uname stubs.
 The workstation helper's separate tests are architecture independent.
 
 Local results on 2026-09-30, using native BlueBuild 0.9.37 and Podman:
