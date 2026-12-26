@@ -1,10 +1,10 @@
 {
-  "runtime": "ghcr.io/pelagians/current-cosmic-repairs@sha256:3820302badf44a26b8d4cac5ff23f01f9e271092d1ec83d4d1152ddd9e902dee",
-  "sources": "ghcr.io/pelagians/current-cosmic-repairs@sha256:f8770d3b8a948ad68e441aa6d61284ff5ea10f1099bf10507951e435fd909503",
-  "build_run": "40024145466",
-  "revision": "09f7af10a6df2d1260af26b8b51b8cee0df1dccc",
+  "runtime": "ghcr.io/pelagians/current-cosmic-repairs@sha256:3671b16ac8daaf3ea401fba7d53a81c7df040917d81b8062d9657408d156dba2",
+  "sources": "ghcr.io/pelagians/current-cosmic-repairs@sha256:9d8f38ba05c6be5bab22bd5274c6c1cc63632d90c254bf4bdd432f91bf7b8fe1",
+  "build_run": "52018980339",
+  "revision": "3bcfc3711913d38904cafbd0a01b344443f2b404",
   "architecture": "x86_64",
-  "catalogue_sha256": "9de423efcdffa1601990d76b6d1614c809f282ceaa5381e0cc187837dda39b38",
+  "catalogue_sha256": "ce44c58c2b3868810e0fe13024e28b62efe5451c79a16929d8e6b1763e83621a",
   "patches": {
     "osk-keymap-compat.patch": "d704445740f6db7cc4a0e687bbec6674d3e560cdd38b0ff49327bf9b5d41d466",
     "panel-transparent-repaint.patch": "3ce0a572dd0220aca1d8e590dbd4f7a7cae9225efc0ac31ce8c9c10013f94922",
