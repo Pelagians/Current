@@ -329,13 +329,13 @@ ExecStart=:/bin/bash -c 'sleep 40; \
     for path in selinux/config selinux/targeted/{seusers,contexts/{default_contexts,users/unconfined_u,dbus_contexts},policy/policy.*} dbus-1/system.conf; \
     do \
         ls -lZ /etc/$path /usr/etc/$path; \
-    sha256sum /etc/$path /usr/etc/$path; \
+        sha256sum /etc/$path /usr/etc/$path; \
     done; \
     ostree admin config-diff | grep -E "selinux|dbus"; \
     echo VM_LOGIN_DIAGNOSTICS_END'
-StandardOutput=tty
-StandardError=tty
-TTYPath=/dev/ttyS0
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogLevel=warning
 
 [Install]
 WantedBy=multi-user.target
@@ -1279,6 +1279,12 @@ def run(args):
             report['status'] = 'passed-bootstrap-reboot'
             return
         bootstrap_image = booted('bootstrap')
+        if args.trace_login:
+            put_guest('~/current-vm-login.service', login_probe())
+            command('sudo install -m 0644 ~/current-vm-login.service /etc/systemd/system/current-vm-login.service && sudo systemctl enable current-vm-login.service')
+            # The console login resets the tty. Forward from the journal too
+            # so early manager errors survive even if PAM rejects the session.
+            command('sudo mkdir -p /etc/systemd/journald.conf.d && printf "[Journal]\\nForwardToConsole=yes\\nMaxLevelConsole=warning\\nTTYPath=/dev/ttyS0\\n" | sudo tee /etc/systemd/journald.conf.d/99-current-vm-trace.conf')
         if args.scenario == 'workstation-flow':
             command('mkdir -p ~/.local/bin ~/.config/autostart')
             put_guest('~/.local/bin/current-vm-qualify-workstation', Path('scripts/qualify-workstation-boot.sh').read_text(), True)
@@ -1357,9 +1363,6 @@ def run(args):
             target_desktop = workstation_target(args.distribution, args.desktop, args.target_distribution,
                                                 args.target_desktop) if args.scenario == 'workstation-flow' else None
             target_name = target_distribution + '-' + (target_desktop or 'server')
-            if args.trace_login:
-                put_guest('~/current-vm-login.service', login_probe())
-                command('sudo install -m 0644 ~/current-vm-login.service /etc/systemd/system/current-vm-login.service && sudo systemctl enable current-vm-login.service')
             staged = command(shlex.join(['sudo', 'current', 'rebase', '--image', target_name,
                                          '--channel', args.target_channel or args.channel,
                                          '--revision', args.image_revision]), timeout=3600)
