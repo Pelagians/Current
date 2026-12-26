@@ -43,12 +43,12 @@ test ! -e files/justfiles/usr/share/myos
 test -f files/base/runtime/usr/share/current/image-matrix.tsv
 test ! -e files/base/runtime/usr/share/myos
 grep -q 'JUSTFILE="/usr/share/current/just/index.just"' files/justfiles/usr/local/bin/current
-grep -q 'default_matrix_url="https://raw.githubusercontent.com/Pelagians/Current/stable/files/base/runtime/usr/share/current/image-matrix.tsv"' files/justfiles/usr/libexec/current-rebase
-grep -q 'CURRENT_IMAGE_MATRIX_URL' files/justfiles/usr/libexec/current-rebase
-reject_matches -q 'MYOS_IMAGE_MATRIX_URL' files/justfiles/usr/libexec/current-rebase
-grep -q 'CURRENT_REGISTRY_NAMESPACE' files/justfiles/usr/libexec/current-rebase
-reject_matches -q 'MYOS_REGISTRY_NAMESPACE' files/justfiles/usr/libexec/current-rebase
-grep -q 'ghcr.io/pelagians' files/justfiles/usr/libexec/current-rebase
+rebase=files/setup/usr/lib/current_setup/rebase.py
+grep -q 'from current_setup.rebase import main' files/justfiles/usr/libexec/current-rebase
+grep -q 'https://raw.githubusercontent.com/Pelagians/Current/stable/files/base/runtime/usr/share/current/image-matrix.tsv' "$rebase"
+grep -q 'CURRENT_IMAGE_MATRIX_URL' "$rebase"
+grep -q 'CURRENT_REGISTRY_NAMESPACE' "$rebase"
+grep -q 'ghcr.io/pelagians' "$rebase"
 grep -q 'current --list' files/justfiles/usr/share/current/just/index.just
 grep -q 'CURRENT_INSTALLER_PAYLOAD_REF' scripts/build-alma10-installer-iso.sh
 reject_matches -q 'MYOS_INSTALLER_PAYLOAD_REF' scripts/build-alma10-installer-iso.sh

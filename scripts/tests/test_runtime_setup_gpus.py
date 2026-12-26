@@ -56,6 +56,15 @@ class GPUSelection(unittest.TestCase):
             self.assertTrue(result['manual_selection_required'])
             self.assertEqual({r['driver'] for r in result['candidates']}, {'standard'})
 
+    def test_unknown_secondary_display_does_not_hide_nvidia_conflict(self):
+        host = {'gpus': [{'vendor': '10de', 'device': '1b80'}, {'vendor': '10de', 'device': '2b85'},
+                         {'vendor': '1a03', 'device': '2000'}], 'secure_boot': 'disabled'}
+        warnings = []
+        driver, manual, _ = hardware.gpu_driver(host, self.data, warnings)
+        self.assertEqual(driver, 'standard')
+        self.assertTrue(manual)
+        self.assertIn('No NVIDIA driver supports all', ' '.join(warnings))
+
     def test_exact_subsystem_and_explanation(self):
         result = self.selection('2330:10de:16c0')
         self.assertEqual(result['recommended']['driver'], 'nvidia-open')

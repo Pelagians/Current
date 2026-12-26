@@ -76,6 +76,7 @@ def gpu_driver(hardware, compatibility, warnings):
     reasons = []
     common = {'nvidia-open', 'nvidia-580'}
     nvidia = False
+    unknown_nvidia = False
     manual = False
     for gpu in devices:
         vendor = gpu['vendor'].lower()
@@ -92,14 +93,14 @@ def gpu_driver(hardware, compatibility, warnings):
             warnings.append(f'No matching NVIDIA PCI record for 10de:{key.rstrip(":")}. '
                             'Only manual standard fallback is available.')
             common.clear()
-            manual = True
+            unknown_nvidia = True
             continue
         reasons.append(f"NVIDIA {record['name']} ({gpu['device']}) matches " + ', '.join(record['drivers']))
         common.intersection_update(record['drivers'])
     if not nvidia:
         reasons.append('No NVIDIA display controller detected. Use the standard image.')
         return 'standard', manual, reasons
-    if not common and not manual:
+    if not common and not unknown_nvidia:
         warnings.append('No NVIDIA driver supports all detected GPUs together. Only manual standard fallback is available.')
     if hardware['secure_boot'] != 'disabled':
         warnings.append('NVIDIA module signing and enrollment are unqualified with Secure Boot enabled or unknown. '
