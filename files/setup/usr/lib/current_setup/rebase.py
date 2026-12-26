@@ -40,7 +40,7 @@ def published(text):
     return entries
 
 
-def choices(machine):
+def choices(machine, *, interactive=True):
     rows, compatibility = hardware.catalogue(MATRIX, COMPATIBILITY)
     result = {}
     for desktop in ('server', *DESKTOPS):
@@ -48,6 +48,8 @@ def choices(machine):
         plan = hardware.recommend(machine, rows, compatibility, **prefs)
         if plan['blocked']:
             raise SetupError(' '.join(plan['blocked']))
+        if plan['manual_selection_required'] and not interactive:
+            raise SetupError('Unknown or unqualified hardware requires an interactive selection. Run current rebase')
         for row in plan['candidates']:
             result[row['image']] = row
     return result
@@ -135,7 +137,7 @@ def main(argv=None):
             if store.load()['phase'] not in ('not-configured', 'complete'):
                 raise SetupError('Finish or recover first boot with sudo current setup before rebasing')
             # Never trust catalogue paths, a candidate object or hardware supplied by a caller.
-            candidate = choices(hardware.discover()).get(image)
+            candidate = choices(hardware.discover(), interactive=not args.revision).get(image)
             if not candidate:
                 raise SetupError('The requested image is unavailable for this hardware')
             candidate['reference'] = args.namespace + '/' + image + ':' + (args.channel or 'latest')
