@@ -7,7 +7,8 @@ ALLOWED_ARCHITECTURES = ('x86_64', 'aarch64')
 ALLOWED_PLATFORMS = ('alma9', 'alma10', 'fedora')
 ALLOWED_JOBS = ('server-images', 'workstation-images')
 ALLOWED_ROLES = ('server', 'workstation')
-ALLOWED_ENVIRONMENTS = ('cosmic', 'gnome', 'server')
+DESKTOPS = ('gnome', 'cosmic', 'kde')
+ALLOWED_ENVIRONMENTS = DESKTOPS + ('server',)
 ALLOWED_DRIVERS = ('nvidia-580', 'nvidia-open', 'standard')
 ARM_DRIVERS = {
     'alma9': ('standard', 'nvidia-open'),
@@ -124,10 +125,10 @@ def load_rows(path: Path) -> list[dict[str, str]]:
                         f"{MATRIX_FILE}:{line_number}: server rows must use the "
                         'server-images job and server environment'
                     )
-            elif row['job'] != 'workstation-images' or row['environment'] not in {'gnome', 'cosmic'}:
+            elif row['job'] != 'workstation-images' or row['environment'] not in DESKTOPS:
                 die(
                     f"{MATRIX_FILE}:{line_number}: workstation rows must use the "
-                    'workstation-images job with gnome/cosmic environments'
+                    'workstation-images job with gnome/cosmic/kde environments'
                 )
 
             seen_images.add((row['image'], row['architecture']))

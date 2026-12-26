@@ -206,7 +206,7 @@ else printf '%s SMP preempt mod_unload aarch64' "$TEST_KERNEL"; fi
                 for name, script in {
                     'dnf': 'printf "dnf %s\\n" "$*" >> "$TEST_DIR/calls"\n',
                     'rpm': 'if [[ "$*" == *kernel-core* ]]; then printf kernel-test; else printf "rpm %s\\n" "$*" >> "$TEST_DIR/calls"; fi\n',
-                    'nvcc': 'printf "nvcc %s\\n" "$*" >> "$TEST_DIR/calls"\n',
+                    'nvcc': 'if [[ "$1" == -c ]]; then echo object > "$4"; fi\nprintf "nvcc %s\\n" "$*" >> "$TEST_DIR/calls"\n',
                 }.items():
                     file = tmp / name; file.write_text('#!/bin/bash\n' + script); file.chmod(0o755)
                 env = dict(os.environ, CURRENT_NVIDIA_VARIANT=variant, TEST_DIR=str(tmp),
@@ -218,7 +218,8 @@ else printf '%s SMP preempt mod_unload aarch64' "$TEST_KERNEL"; fi
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = (tmp / 'calls').read_text()
                 self.assertEqual('kernel-headers' in calls, variant == '580')
-                self.assertEqual('rpm -q cuda cuda-devel cuda-nvcc cuda-gcc' in calls, variant == 'open')
+                self.assertEqual('rpm -q cuda cuda-devel cuda-nvcc' in calls, variant == 'open')
+                self.assertEqual('nvcc -c ' in calls, variant == 'open')
                 self.assertEqual('nvcc --version' in calls, variant == 'open')
 
 

@@ -18,10 +18,10 @@ import image_matrix as matrix
 class Architectures(unittest.TestCase):
     def test_manifest_counts_names_and_recipes(self):
         rows = matrix.load_rows()
-        self.assertEqual(sum(r['architecture'] == 'x86_64' for r in rows), 24)
-        self.assertEqual(sum(r['architecture'] == 'aarch64' for r in rows), 21)
-        self.assertEqual(len({r['image'] for r in rows}), 24)
-        self.assertEqual(len({r['recipe'] for r in rows}), 24)
+        self.assertEqual(sum(r['architecture'] == 'x86_64' for r in rows), 32)
+        self.assertEqual(sum(r['architecture'] == 'aarch64' for r in rows), 28)
+        self.assertEqual(len({r['image'] for r in rows}), 32)
+        self.assertEqual(len({r['recipe'] for r in rows}), 32)
         for row in rows:
             self.assertTrue((ROOT / row['recipe']).is_file())
             self.assertEqual(row['image'], matrix.expected_image(row))
@@ -30,10 +30,19 @@ class Architectures(unittest.TestCase):
                 self.assertIn(row['driver'], matrix.ARM_DRIVERS[row['platform']])
                 self.assertEqual(row['legacy-image'], row['image'] + '-arm64')
 
+    def test_workstation_desktops_cover_the_same_lanes(self):
+        rows = matrix.load_rows()
+        def lanes(desktop):
+            return {(r['architecture'], r['platform'], r['driver'])
+                    for r in rows if r['environment'] == desktop}
+
+        self.assertEqual(lanes('kde'), lanes('gnome'))
+        self.assertEqual(lanes('kde'), lanes('cosmic'))
+
     def test_ci_rendering_requires_architecture_and_filters_roles(self):
         import json
-        for arch, job, count in [('aarch64', 'server-images', 7), ('aarch64', 'workstation-images', 14),
-                                 ('x86_64', 'server-images', 8), ('x86_64', 'workstation-images', 16)]:
+        for arch, job, count in [('aarch64', 'server-images', 7), ('aarch64', 'workstation-images', 21),
+                                 ('x86_64', 'server-images', 8), ('x86_64', 'workstation-images', 24)]:
             result = subprocess.run(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
                                      'gha', '--architecture', arch, job], capture_output=True, text=True, check=True)
             rows = json.loads(result.stdout)
@@ -110,6 +119,9 @@ fi
                 expected_images = [r['image'] for r in rows if r['architecture'] == native]
                 self.assertEqual([line.split('|')[5].strip().removesuffix(':latest')
                                   for line in choices], expected_images)
+                for line in choices:
+                    if "-kde" in line:
+                        self.assertEqual(line.split("|")[2].strip(), "KDE")
                 self.assertIn('Detected architecture: ' + native, result.stdout)
                 sudo_call = (tmp / 'sudo-call').read_text()
                 self.assertEqual(sudo_call, 'bootc switch ghcr.io/pelagians/' +
@@ -145,7 +157,7 @@ fi
                 self.assertIn('image name does not match architecture', result.stderr)
 
     def test_picker_selects_each_fedora_arm_r580_image(self):
-        for environment in ('server', 'gnome', 'cosmic'):
+        for environment in ('server', 'gnome', 'cosmic', 'kde'):
             with self.subTest(environment=environment):
                 self.run_picker('aarch64', selected_image=f'fedora-{environment}-nvidia-580')
 

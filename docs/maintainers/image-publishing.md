@@ -1,8 +1,8 @@
 # Multi-architecture image publishing
 
-Current has 24 public image families, 45 native builds and 24 shared recipes.
-The matrix still records each supported CPU explicitly: 24 x64 and 21 ARM rows.
-Alma 9 proprietary R580 has three x64-only families; no ARM variant is implied.
+Current has 32 public image families, 60 native builds and 32 shared recipes.
+The matrix still records each supported CPU explicitly: 32 x64 and 28 ARM rows.
+Alma 9 proprietary R580 has four x64-only families.
 
 For example, `ghcr.io/pelagians/fedora-gnome:latest` is a signed OCI index with
 `linux/amd64` and `linux/arm64` children. bootc resolves its native platform.
@@ -35,7 +35,7 @@ digest set and source revision, then signs/verifies the index. ARM compatibility
 repositories are also copied and signed at staging references. Only after every
 index and compatibility reference is ready does promotion advance public tags.
 
-Each tag update is atomic. GHCR does not provide a transaction spanning 24
+Each tag update is atomic. GHCR does not provide a transaction spanning 32
 repositories; cancellation or a registry failure during promotion can leave
 families at different releases, but every advanced family has a complete, signed
 index. Retry the publication after diagnosing the failure; do not construct an
@@ -61,7 +61,7 @@ After a transient native failure, rerun the failed jobs. Successful native
 artifacts from earlier attempts of this same run and source revision remain
 valid. Each registry config must match its own recorded attempt marker, and
 future or malformed attempts are rejected. Artifact uploads overwrite only
-their own previous native artifact. Promotion still requires all 45 verified
+their own previous native artifact. Promotion still requires all 60 verified
 builds; missing builds or artifacts from another run/revision cannot publish.
 
 The new nine-column matrix adds `legacy-image`. The new rebase picker accepts

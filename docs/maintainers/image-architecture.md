@@ -1,7 +1,7 @@
 # Image architecture
 
 The support contract is `files/base/runtime/usr/share/current/image-matrix.tsv`.
-It describes 45 native builds across 24 public image families. Shared recipes
+It describes 60 native builds across 32 public image families. Shared recipes
 select CPU-specific package work explicitly; CI selects architecture before role.
 
 ## Where to edit
@@ -53,8 +53,8 @@ TSV formats and native CPU filtering.
 
 ## CI and qualification
 
-The 24 recipes declare their supported OCI platforms. Each CI build restricts
-the recipe to one native platform. The publisher combines all 45 native outputs
+The 32 recipes declare their supported OCI platforms. Each CI build restricts
+the recipe to one native platform. The publisher combines all 60 native outputs
 into verified, signed indexes and preserves ARM repository aliases. Branch-head
 and PR-merge candidates both build; branch-tag publishing remains enabled.
 

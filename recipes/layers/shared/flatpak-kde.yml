@@ -1,0 +1,30 @@
+modules:
+  # Use the packaged KDE portal selection and its GTK settings fallback.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - xdg-desktop-portal-kde
+        - xdg-desktop-portal-gtk
+
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eu;
+        test -f /usr/share/xdg-desktop-portal/portals/kde.portal;
+        grep -Eq '^default=kde;?$' /usr/share/xdg-desktop-portal/kde-portals.conf
+
+  - type: default-flatpaks
+    configurations:
+      - scope: system
+        notify: false
+        repo:
+          url: https://dl.flathub.org/repo/flathub.flatpakrepo
+          name: org-system
+          title: Flathub (system, managed)
+        install:
+          - org.kde.gwenview
+          - org.kde.haruna
+          - org.kde.isoimagewriter
+          - org.kde.kamoso
+          - org.kde.okular

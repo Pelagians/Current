@@ -17,11 +17,15 @@ modules:
         - gnome-color-manager
         - gnome-control-center
         - gnome-disk-utility
+        - gnome-font-viewer
         - gnome-initial-setup
         - gnome-remote-desktop
         - gnome-session
         - gnome-settings-daemon
         - gnome-shell
+        - gnome-system-monitor
+        - gnome-tweaks
+        - baobab
         - gnome-software
         - morewaita-icon-theme
         - nautilus

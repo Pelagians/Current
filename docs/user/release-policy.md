@@ -21,7 +21,7 @@ Current publishes a small image matrix with explicit contracts.
 - Developers and AI developers are the primary audience.
 - Server and lab infrastructure remain first-class targets.
 - Workstation is the developer/operator desktop and laptop lane for the same image-based system model.
-- GNOME and COSMIC are workstation environments, not separate product lines.
+- The workstation role includes GNOME, COSMIC and KDE Plasma.
 - Images outside the published matrix are unsupported unless they are added to the manifest and validation flow.
 
 Repository-wide support expectations are documented in [SUPPORT.md](../../SUPPORT.md).

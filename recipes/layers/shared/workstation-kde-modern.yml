@@ -1,0 +1,10 @@
+modules:
+  # Plasma 6 on Fedora and Alma 10 includes Wayland in plasma-workspace.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - kwin
+        - plasma-print-manager
+        - kf6-kwallet
+        - konsole

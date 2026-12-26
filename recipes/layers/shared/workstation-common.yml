@@ -7,8 +7,7 @@ modules:
   # Expected order:
   # - shared Flatpak base is included by the image recipe before this layer
   # - distro-specific workstation drift comes after this layer
-  # - DE-specific session logic comes from workstation-gnome.yml or
-  #   workstation-cosmic.yml later in the image recipe
+  # - desktop-specific layers supply the session later in the image recipe
   - from-file: layers/shared/workstation-substrate.yml
   - from-file: layers/shared/workstation-media.yml
 

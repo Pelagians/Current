@@ -1,0 +1,11 @@
+modules:
+  # EPEL 9 splits the Plasma 5 Wayland session and compositor.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - plasma-workspace-wayland
+        - kwin-wayland
+        - kde-print-manager
+        - kf5-kwallet
+        - konsole5

@@ -4,23 +4,23 @@ These are the intentional lane differences that remain between the Alma distro l
 
 ## Alma 9
 
-- provides standard and NVIDIA open server/GNOME/COSMIC candidates on x64 and ARM
+- provides standard and NVIDIA open server/GNOME/COSMIC/KDE candidates on x64 and ARM
 - retains the proprietary NVIDIA 580 compatibility lane on x64
 - ARM has no equivalent prebuilt proprietary R580 module-stream contract
-- uses version 9 explicitly for new standard/open recipes
+- pins version 9 for standard and open recipes and for KDE R580
 
 The internal layer file now matches the public lane naming: `recipes/layers/alma9/nvidia-580.yml`.
 
 ## Alma 10
 
 - is the stable baseline lane
-- supports `server`, `gnome`, and `cosmic` environments
+- supports `server`, `gnome`, `cosmic` and `kde` environments
 - supports standard images and `nvidia-open`
 - does not support the NVIDIA 580 compatibility lane
 
 ## Shared across both Alma lanes
 
-- workstation remains available with GNOME and COSMIC
+- workstation remains available with GNOME, COSMIC and KDE Plasma
 - Alma-family repository setup, including EPEL/CRB enablement and subscription-manager cleanup, belongs in `recipes/layers/alma/core.yml`
 - shared k3s, Ceph host, Cockpit, Podman, Vulkan, and base runtime support stay in the shared contracts where possible
 - Alma-version ROCm userspace drift stays in the matching Alma version layer

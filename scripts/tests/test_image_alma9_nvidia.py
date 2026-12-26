@@ -16,7 +16,7 @@ GOOD = '''kernel-core-5.14.0-611.el9.x86_64
 
 class Alma9Nvidia(unittest.TestCase):
     def test_lane_and_prebuilt_transaction(self):
-        self.assertEqual(len(verify.validate_lane()), 3)
+        self.assertEqual(len(verify.validate_lane()), 4)
         result = verify.parse_result(GOOD)
         self.assertEqual(result['KERNEL_CORE'], '5.14.0-611.el9.x86_64')
         self.assertEqual(result['PREBUILT_KMODS'], 'yes')

@@ -1,0 +1,56 @@
+modules:
+  # Keep shell integration native. Use Discover with its Flatpak backend.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - sddm
+        - sddm-wayland-plasma
+        - sddm-breeze
+        - plasma-workspace
+        - plasma-desktop
+        - plasma-systemsettings
+        - plasma-systemmonitor
+        - kde-partitionmanager
+        - filelight
+        - plasma-milou
+        - plasma-breeze
+        - breeze-icon-theme
+        - xorg-x11-server-Xwayland
+        - kscreen
+        - powerdevil
+        - polkit-kde
+        - pam-kwallet
+        - plasma-nm
+        - plasma-nm-openconnect
+        - plasma-nm-openvpn
+        - plasma-pa
+        - bluedevil
+        - kio-extras
+        - kio-fuse
+        - dolphin
+        - ark
+        - kwrite
+        - kcalc
+        - spectacle
+        - plasma-discover
+        - plasma-discover-flatpak
+
+  - type: files
+    files:
+      - source: kde/shared
+        destination: /
+
+  - from-file: layers/shared/flatpak-kde.yml
+
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eu;
+        for binary in plasmashell kwin_wayland dolphin konsole ark kwrite kcalc spectacle plasma-discover; do
+        command -v "$binary" >/dev/null;
+        done;
+        for app in elisa gwenview kate kmail okular plasma-discover-packagekit; do
+        if rpm -q --quiet "$app"; then echo "Unexpected KDE app $app" >&2; exit 1; fi;
+        done;
+        /usr/libexec/current-workstation-dm-apply --check kde

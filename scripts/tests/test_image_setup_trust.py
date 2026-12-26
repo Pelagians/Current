@@ -21,7 +21,9 @@ class SetupTrust(unittest.TestCase):
             with self.subTest(recipe=recipe):
                 graph = matrix.recipe_graph(recipe)
                 self.assertEqual(graph.count(signing), 1)
-                self.assertEqual(graph[-1], signing)
+                initramfs = ROOT / 'recipes/layers/shared/initramfs.yml'
+                self.assertEqual(graph.count(initramfs), 1)
+                self.assertEqual(graph[-2:], [initramfs, signing])
         source = signing.read_text()
         self.assertLess(source.index('type: signing'), source.index('setup-trust-policy.sh'))
 

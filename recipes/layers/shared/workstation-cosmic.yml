@@ -19,6 +19,7 @@ modules:
         - cosmic-idle
         - cosmic-launcher
         - cosmic-monitor
+        - baobab
         - cosmic-notifications
         - cosmic-osd
         - cosmic-player
@@ -34,8 +35,33 @@ modules:
         - cosmic-icon-theme
         - cosmic-initial-setup
         - cosmic-greeter
+        - cosmic-viewer
+        - cosmic-osk
         - greetd
         - adw-gtk3-theme
+        - gnome-font-viewer
+        - cosmic-config-fedora
+        - cosmic-ext-applet-tailscale
+        - cosmic-ext-applet-clipboard-manager
+        - cosmic-ext-applet-system-monitor
+        - cosmic-ext-applet-ollama
+        - cosmic-ext-applet-emoji-selector
+        - cosmic-ext-applet-sysinfo
+        - cosmic-ext-applet-minimon
+        - cosmic-ext-applet-classic-menu
+        - cosmic-ext-tweaks
+        - cosmic-ext-storage
+        - cosmic-ext-examine
+        - cosmic-ext-applet-places-menu
+        - cosmic-ext-applet-external-monitor-brightness
+        - gvfs-nfs
+        - pipewire-v4l2
+        - inputplumber
+
+  - type: systemd
+    system:
+      enabled:
+        - cosmic-ext-storage-daemon.service
 
   # Data-only bundle: checked native RPMs, no build tools or source archives in
   # the installed image. ARM retains its native packages until separately tested.
@@ -67,10 +93,20 @@ modules:
           command -v cosmic-files >/dev/null; \
           command -v cosmic-settings >/dev/null; \
           command -v cosmic-store >/dev/null; \
-          rpm -q cosmic-edit cosmic-idle cosmic-monitor cosmic-player; \
+          command -v cosmic-ext-storage >/dev/null; \
+          test -f /usr/share/applications/com.cosmic.ext.Storage.desktop; \
+          command -v cosmic-viewer >/dev/null; \
+          rpm -q cosmic-edit cosmic-idle cosmic-monitor cosmic-player cosmic-viewer cosmic-osk; \
           command -v cosmic-greeter-start >/dev/null; \
           command -v cosmic-greeter-daemon >/dev/null; \
           command -v gnome-keyring-daemon >/dev/null; \
           find /usr/share/wayland-sessions -maxdepth 1 -type f -iname '*cosmic*.desktop' | grep -q .; \
           find /usr/lib /usr/lib64 -path '*/security/pam_gnome_keyring.so' -type f | grep -q .; \
           /usr/libexec/current-workstation-dm-apply --check cosmic
+      - >-
+        RUN set -eux;
+        mkdir -p /usr/share/current/manifests;
+        rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n'
+        | sort > /usr/share/current/manifests/cosmic-rpms.tsv;
+        grep -E '^(cosmic-|pop-launcher|xdg-desktop-portal-cosmic)'
+        /usr/share/current/manifests/cosmic-rpms.tsv

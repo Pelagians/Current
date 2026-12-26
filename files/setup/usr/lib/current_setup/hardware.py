@@ -3,7 +3,7 @@ import json
 import platform
 from pathlib import Path
 
-from .matrix import load_rows
+from .matrix import DESKTOPS, load_rows
 
 V2 = set('cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2'.split())
 # Linux exposes usable AVX only when OSXSAVE is active; /proc omits osxsave itself.
@@ -68,7 +68,7 @@ def catalogue(matrix_path, compatibility_path):
 def recommend(hardware, rows, compatibility, distribution='auto', role='server', desktop='gnome'):
     if distribution not in ('auto', 'fedora', 'alma10', 'alma9'):
         raise ValueError('Unknown distribution')
-    if role not in ('server', 'workstation') or desktop not in ('gnome', 'cosmic'):
+    if role not in ('server', 'workstation') or desktop not in DESKTOPS:
         raise ValueError('Unknown role or desktop')
     arch = hardware['architecture']
     blocked = []

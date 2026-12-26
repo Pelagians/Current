@@ -30,6 +30,7 @@ Workstation environments:
 
 - `gnome`
 - `cosmic`
+- `kde` (KDE Plasma)
 
 Driver lanes:
 

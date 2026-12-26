@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic behavior tests. No host Flatpak installation is touched.
 
-Only fixed executable/lock paths in a temporary helper copy are substituted.
+Only fixed executable, lock and state paths in a temporary helper copy are substituted.
 The production helper deliberately exposes no environment-variable root hooks.
 """
 import itertools
@@ -20,6 +20,16 @@ HELPER = ROOT / 'files/flatpak/cleanup/usr/libexec/current-flatpak-system-mainte
 WRAPPER = ROOT / 'files/flatpak/base/etc/profile.d/flatpak-user-default.sh'
 RECIPES = ROOT / 'files/justfiles/usr/share/current/just/update.just'
 POLICY = ROOT / 'files/flatpak/base/usr/share/polkit-1/rules.d/00-current-flatpak.rules'
+LEGACY = ROOT / 'files/flatpak/base/usr/share/current/workstation/legacy-desktop-flatpaks'
+
+
+def defaults(desktop):
+    layers = ['base', desktop]
+    if desktop == 'gnome-legacy':
+        layers.append('gnome')
+    return sorted(line.strip()[2:] for layer in layers
+                  for line in (ROOT / f'recipes/layers/shared/flatpak-{layer}.yml').read_text().splitlines()
+                  if line.startswith('          - '))
 
 MOCK = r'''#!/usr/bin/python3
 import json, os, signal, sys, time
@@ -31,6 +41,9 @@ if 'FP_EXPECT_UMASK' in os.environ:
 state = Path(os.environ['FP_STATE'])
 s = json.loads(state.read_text())
 a = sys.argv[1:]
+if a == ['--default-arch']:
+    print('aarch64')
+    sys.exit(0)
 assert a.pop(0) == '--system', a
 with open(os.environ['FP_LOG'], 'a') as f:
     f.write(json.dumps(a) + '\n')
@@ -57,13 +70,24 @@ elif cmd == 'update':
     if s.get('fail_update'): sys.exit(22)
     s['required'] = 'runtime/B'
     s['installed'] = sorted(set(s['installed']) | {'runtime/B'})
+elif cmd == 'uninstall' and '--app' in a:
+    assert a[:4] == ['uninstall', '--app', '-y', '--noninteractive'] and a[4:]
+    assert not s['hidden']
+    if s.get('fail_remove'): sys.exit(26)
+    for ref in a[4:]:
+        assert ref.startswith('app/') and ref.endswith('/aarch64/stable'), ref
+        assert s['apps'].pop(ref[4:]) == 'org-system'
 elif cmd == 'uninstall':
     assert a == ['uninstall', '--unused', '-y', '--noninteractive'], a
     if s.get('fail_cleanup'): sys.exit(23)
     s['installed'] = [r for r in s['installed'] if r == s['required'] or r in s['pins']]
 elif cmd == 'repair':
     if s.get('fail_repair'): sys.exit(24)
-elif cmd == 'list': pass
+elif cmd == 'list':
+    if '--columns=application,arch,branch,origin' in a:
+        if s.get('fail_apps'): sys.exit(27)
+        for ref, origin in s['apps'].items():
+            print(*ref.split('/'), origin, sep='\t')
 else: raise AssertionError(a) # A pin mutation, explicit runtime install, or unknown operation fails.
 state.write_text(json.dumps(s))
 '''
@@ -87,7 +111,7 @@ class Transaction(unittest.TestCase):
         self.log = self.d / 'log'
         self.env = dict(os.environ, FP_STATE=str(self.state), FP_LOG=str(self.log),
                         FP_READY=str(self.d / 'ready'), FP_RELEASE=str(self.d / 'release'))
-        self.save(exists=True, hidden=True, required='runtime/A',
+        self.save(exists=True, hidden=True, required='runtime/A', apps={}, desired=defaults('gnome'),
                   installed=['runtime/A', 'runtime/unused', 'runtime/admin'], pins=['runtime/admin'])
         self.mock = self.d / 'flatpak'
         write_executable(self.mock, MOCK)
@@ -100,13 +124,26 @@ s = json.loads(p.read_text())
 assert not s['exists'] or not s['hidden']
 s['exists'] = True
 s['hidden'] = False
+for app in s['desired']:
+    if app != s.get('omit'):
+        s['apps'].setdefault(app + '/aarch64/stable', 'org-system')
 p.write_text(json.dumps(s))
 sys.exit(25 if s.get('fail_setup') else 0)
+''')
+        self.baseline = self.d / 'defaults'
+        self.nu = self.d / 'nu'
+        write_executable(self.nu, r'''#!/usr/bin/python3
+import json, os
+from pathlib import Path
+print('\n'.join(json.loads(Path(os.environ['FP_STATE']).read_text())['desired']))
 ''')
         self.helper = self.d / 'helper'
         source = HELPER.read_text().replace('/usr/bin/flatpak', str(self.mock))
         source = source.replace('/run/current-flatpak-maintenance.lock', str(self.d / 'lock'))
         source = source.replace('/usr/libexec/bluebuild/default-flatpaks/system-flatpak-setup', str(self.setup))
+        source = source.replace('/usr/libexec/bluebuild/nu/nu', str(self.nu))
+        source = source.replace('/var/lib/current-flatpak-defaults', str(self.baseline))
+        source = source.replace('/usr/share/current/workstation/legacy-desktop-flatpaks', str(LEGACY))
         # Permit the isolated fixture to run in unprivileged CI; test the real gate separately.
         source = source.replace('[ "$EUID" -eq 0 ]', '[ "0" -eq 0 ]')
         write_executable(self.helper, source)
@@ -180,6 +217,59 @@ sys.exit(25 if s.get('fail_setup') else 0)
                 self.save(exists=exists, hidden=True, fail_setup=fail)
                 self.assertEqual(self.run_helper('setup').returncode, 25 if fail else 0)
                 self.assertTrue(self.read()['hidden'])
+
+    def test_desktop_rebases_and_rollbacks(self):
+        # Start on a pre-tracking image with stale defaults from multiple desktops.
+        extra = {'org.local.Admin/aarch64/stable': 'org-system',
+                 'org.kde.haruna/aarch64/beta': 'org-system',
+                 'org.gnome.Snapshot/x86_64/stable': 'org-system',
+                 'org.example.Other/aarch64/stable': 'other'}
+        stale = {app + '/aarch64/stable': 'org-system'
+                 for desktop in ('gnome-legacy', 'cosmic', 'kde') for app in defaults(desktop)}
+        self.save(apps={**extra, **stale})
+        for desktop in ('gnome', 'cosmic', 'gnome', 'kde', 'cosmic', 'kde', 'gnome',
+                        'gnome-legacy', 'gnome', 'gnome-legacy', 'kde', 'kde'):
+            with self.subTest(desktop=desktop):
+                desired = defaults(desktop)
+                self.save(desired=desired)
+                before = set(self.read()['apps'])
+                start = len(self.calls())
+                result = self.run_helper('setup')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = {app + '/aarch64/stable': 'org-system' for app in desired}
+                self.assertEqual(self.read()['apps'], {**extra, **expected})
+                self.assertEqual(self.baseline.read_text().splitlines(), desired)
+                removed = [ref[4:] for call in self.calls()[start:] if call[0] == 'uninstall'
+                           for ref in call[4:]]
+                self.assertCountEqual(removed, before - set(expected) - set(extra))
+                self.assertTrue(self.read()['hidden'])
+
+    def test_other_remote_and_admin_reinstall_survive(self):
+        self.save(apps={'org.kde.haruna/aarch64/stable': 'other'})
+        self.assertEqual(self.run_helper('setup').returncode, 0)
+        apps = self.read()['apps']
+        apps['org.kde.okular/aarch64/stable'] = 'org-system'
+        self.save(apps=apps)
+        self.assertEqual(self.run_helper('setup').returncode, 0)
+        self.assertEqual(self.read()['apps'], apps)
+
+    def test_failed_rebase_retries_without_losing_previous_defaults(self):
+        self.assertEqual(self.run_helper('setup').returncode, 0)
+        before = self.baseline.read_bytes()
+        previous = self.read()['apps']
+        self.save(desired=defaults('kde'), omit='org.kde.okular')
+        for failure, code in [({'fail_setup': True}, 25), ({}, 1), ({'fail_apps': True}, 27),
+                              ({'omit': None, 'fail_remove': True}, 26)]:
+            with self.subTest(failure=failure):
+                self.save(**failure)
+                result = self.run_helper('setup')
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(self.baseline.read_bytes(), before)
+                self.assertTrue(previous.items() <= self.read()['apps'].items())
+                self.assertTrue(self.read()['hidden'])
+                self.save(fail_setup=False, fail_apps=False, fail_remove=False)
+        self.assertEqual(self.run_helper('setup').returncode, 0)
+        self.assertEqual(self.baseline.read_text().splitlines(), defaults('kde'))
 
     def test_repair_failure_restore(self):
         self.save(fail_repair=True)
