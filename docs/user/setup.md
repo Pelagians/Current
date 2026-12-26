@@ -9,8 +9,8 @@ Keep this draft ISO on disposable test disks. An earlier x86_64 baseline passed
 complete Fedora, AlmaLinux 10 and AlmaLinux 9 server UEFI/KVM flows: root-only
 automatic partitioning, authenticated first-boot setup, network-failure retry,
 signed switch, enforcing destination boot, explicit completion and rollback.
-All six directed server rebase pairs among these distributions now pass the
-recorded VM flow, including target reboot and exact-source rollback. Manual
+All six directed server rebase pairs among these distributions passed the
+earlier VM flow, including target reboot and exact-source rollback. Manual
 separate-home and encrypted layouts remain unqualified.
 
 The Alma 10 SELinux finalizer correction passed. The XFS profile disables parent
@@ -93,15 +93,16 @@ sudo current setup
 ```
 
 Choose AlmaLinux 10, Fedora, AlmaLinux 9 or automatic recommendation; then server
-or workstation; then GNOME or COSMIC for a workstation. Menus accept numbers and
+or workstation, then GNOME, COSMIC or KDE Plasma for a workstation. Menus accept numbers and
 Enter, without requiring a mouse or terminal graphics. `q`, Ctrl-D or Ctrl-C
 returns to your shell. Use `nmtui` to configure networking if needed.
 
 The review shows hardware, distribution, role, desktop, driver, exact image tag,
 compatibility reasons and warnings. You can select another eligible image. Known
 architecture, CPU and driver incompatibilities cannot be overridden. Unknown graphics hardware gets an
-explicit manual fallback; NVIDIA driver choices are based on recorded PCI IDs,
-not just its vendor. Apple Silicon/Asahi is unsupported.
+explicit manual fallback. See [how Current filters GPU drivers](choose-an-image.md#4-pick-a-driver-lane-if-the-distro-lane-supports-one).
+Apple Silicon/Asahi is unsupported. KDE and the updated rebase command need new
+VM evidence. Previous GNOME and COSMIC results apply to the recorded versions.
 
 Nothing is staged until you confirm. Setup checks registry metadata, resolves the
 native immutable digest and requires Current's image-signing policy. Failed
@@ -116,7 +117,10 @@ sudo systemctl reboot
 
 After the destination boots, verify networking and your intended login/desktop,
 then run `sudo current setup` to accept completion. A successful switch command
-alone does not complete setup. Completed setup will not repeat the questionnaire.
+alone does not complete setup. Completed destinations skip the questionnaire.
+If you roll back to the original bootstrap, sign in locally or run `sudo current setup`.
+Choose whether to restart. Declining or leaving the new questionnaire keeps the
+previous completion receipt. Setup refuses a mismatched bootstrap or pending deployment.
 
 During PR qualification, use images containing the new reconciler:
 
@@ -133,7 +137,7 @@ Preview selection without writing state or contacting a registry:
 
 ```bash
 current setup --dry-run
-current setup plan --distribution auto --role workstation --desktop gnome
+current setup plan --distribution auto --role workstation --desktop kde
 ```
 
 The second command prints JSON for frontends and diagnostic tools. Developers can

@@ -1,6 +1,21 @@
 # Unified installer (draft qualification)
 
-## Audit and implementation layout — 2026-10-20
+## KDE integration and hardware filtering
+
+The merged inventory has 60 native rows and 32 shared image names. All eight
+KDE recipes finish with the same shutdown initramfs link and signed sibling
+repository policy as the other desktops. KDE uses SDDM and Plasma Wayland.
+New VM runs use the installed `current rebase` command with an explicit image,
+channel and source revision. The earlier VM driver staged deployments itself.
+Its results are historical and cannot qualify the new command or KDE.
+
+The VM workflow takes explicit ISO run, ISO source and image source inputs.
+Use an exact build receipt and a signed branch channel. Record source, target,
+ordinary target reboot and rollback login evidence for every pair. Inspect
+Flatpak snapshots separately from session success. Retest graphical login on
+real hardware before claiming any GPU qualification.
+
+## Initial audit and implementation layout — 2026-10-20
 
 Baseline: stable e71fb4b0. The Alma 10 Anaconda installer already separates its
 runtime and installed payload, preserves manual storage/users, defaults to XFS,
@@ -79,21 +94,36 @@ The companion JSON is compatibility evidence, not another image inventory:
   [Alma 10 architecture policy](https://wiki.almalinux.org/release-notes/10.0.html).
 - AMD/Intel and recognized virtual graphics use standard images without claiming
   device-level rendering qualification. Headless systems also use standard.
-- The NVIDIA shortlist records six exact PCI IDs from the linked R580 supported
-  chips table and the open-module Turing-or-newer contract. It deliberately does
-  not infer compatibility from numeric ranges, PCI vendor alone or device names.
-  R580-only and open-capable GPUs are distinguished; multiple NVIDIA GPUs require
-  the intersection of their driver sets. Hybrid display routing remains untested.
+- The schema-2 compatibility catalogue contains 611 entries for 459 NVIDIA
+  device IDs. Of those entries, 233 require a matching subsystem vendor and
+  subsystem device. Match exact subsystem records first. Only explicit generic
+  records permit device-only matching. Multiple NVIDIA GPUs require a common
+  driver. Prefer open when possible, including hybrid systems. Hide other lanes.
+  Hybrid display routing remains untested.
 - Unknown GPUs require manual selection. Unknown NVIDIA IDs only offer standard
   fallback, with an explicit warning that graphics/acceleration may not work.
-  Add further IDs only with source evidence and tests; subsystem-specific quirks
-  may require stricter matching later.
+  A missing driver in a specifically requested distribution requires explicit
+  manual fallback. Auto selection skips that distribution.
 - NVIDIA candidates are withheld when Secure Boot is enabled or unknown because
   signing/enrollment is not driver-qualified. Standard fallback is still marked
   experimental. This does not establish Secure Boot qualification of the base.
 - Apple/Asahi platform strings and non-UEFI ARM fail closed. Other ARM UEFI
   candidates still need board/firmware testing; successful native image builds do
   not provide an Apple hardware port.
+
+Regenerate with `python3 scripts/render-setup-gpus.py` on a maintainer host
+with `rpm2cpio` and `cpio`. Use `--check` for a reproducibility check or
+`--directory PATH` for cached pinned RPMs. The generator verifies SHA-256,
+reads only `supported-gpus.json` and requires identical data for both
+[NVIDIA x86_64](https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/)
+and [SBSA](https://developer.download.nvidia.com/compute/cuda/repos/rhel9/sbsa/)
+packages. It drops legacy branches, requires `kernelopen` in 620.70.10 for
+open and uses 580.196.11 for proprietary support. On an open-capable GPU,
+580 must also report `gsp_proprietary_supported`. This excludes
+[open-only platforms](https://developer.nvidia.com/blog/nvidia-transitions-fully-towards-open-source-gpu-kernel-modules/).
+Review each new version against the image packages and NVIDIA release notes.
+These snapshots guide filtering, while actual distro packages may differ.
+No RPM download or extraction is required at setup time.
 
 All recommendations report inventory-only build status and false boot/driver
 qualification. Registry resolution verifies a single native child, architecture,
@@ -151,7 +181,11 @@ new destination cannot boot. From a booted destination, `sudo bootc rollback`
 stages the previous deployment; reboot explicitly when ready. Capture `bootc
 status --json`, `journalctl -b -u current-setup-reconcile.service`, the setup receipt,
 and the previous boot's journal before changing anything else. Resume with
-`sudo current setup`. A newer unrelated staged update requires operator review.
+`sudo current setup`. Matching a staged or booted digest also requires bootc
+to report `containerPolicy`. After completed rollback, only the original
+bootstrap marker, source reference and digest with no pending deployment
+allow a confirmed restart. A new selection retains the previous accepted
+target and digest. A newer unrelated staged update requires operator review.
 `--retain` preserves the prior image reference; this is not an archival guarantee
 across later unrelated upgrades. Snapshot the disposable VM disk for qualification.
 
@@ -287,7 +321,7 @@ Older `latest` images without the reconciler intentionally fail validation.
 
 Record ISO checksum, bootstrap/destination digest, source commit, EFI/bootloader
 versions, bootc JSON, network profile and UID/home sentinel hashes. Test server
-first, then both desktops with [workstation rebase qualification](workstation-rebase-qualification.md).
+first, then all three desktops with [workstation rebase qualification](workstation-rebase-qualification.md).
 Check `systemd-remount-fs.service` explicitly against the upstream warning. Test
 registry outage, rejected signature, interrupted staging, reboot, boot-menu
 rollback, retained networking/credentials, setup resume and accepted completion.
