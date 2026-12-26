@@ -50,7 +50,9 @@ jobs:
         include:
           - architecture: x86_64
             platform: linux/amd64
-            runner: ubuntu-latest
+            # Pin both builders. On 26.04 osbuild cannot mount the nested
+            # containers-storage source in org.osbuild.container-deploy.
+            runner: ubuntu-24.04
           - architecture: aarch64
             platform: linux/arm64
             runner: ubuntu-24.04-arm
