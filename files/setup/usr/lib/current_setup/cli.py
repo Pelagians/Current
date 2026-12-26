@@ -7,7 +7,8 @@ from pathlib import Path
 import sys
 
 from . import hardware as hw
-from .execution import Store, SetupError, command, complete, reconcile, stage
+from .execution import Store, SetupError, complete, reconcile, restart_source, stage
+from .matrix import DESKTOPS
 
 MATRIX = Path('/usr/share/current/image-matrix.tsv')
 COMPATIBILITY = Path('/usr/share/current/setup-compatibility.json')
@@ -58,7 +59,13 @@ def plan(args, preferences):
 
 def wizard(args, store=None):
     state = reconcile(store) if store else {'phase': 'not-configured'}
-    if state['phase'] == 'complete':
+    restart = restart_source(state) is not None
+    if restart:
+        print('Returned to the original bootstrap after completing setup for ' + state['target'] + '.')
+        print('The previous completion is preserved until you approve another image.')
+        if not confirm('Start setup again on this bootstrap?'):
+            return
+    elif state['phase'] == 'complete':
         print('Current setup is complete. Use current rebase for later image changes.')
         return
     if state['phase'] == 'image-staged':
@@ -73,27 +80,29 @@ def wizard(args, store=None):
     print('Current setup — q or Ctrl-D exits safely. Use nmtui in another console if networking needs setup.')
     if state.get('error'):
         print('Previous attempt: ' + state['error'])
-    saved = state.get('candidate')
+    saved = None if restart else state.get('candidate')
     if saved and confirm('Resume the previous selection?'):
         preferences = {'distribution': saved['platform'], 'role': saved['role'],
                        'desktop': saved['environment'] if saved['role'] == 'workstation' else 'gnome'}
     else:
+        saved = None
         preferences = {'distribution': menu('Choose a distribution', [
             ('alma10', 'AlmaLinux 10'), ('fedora', 'Fedora'), ('alma9', 'AlmaLinux 9'),
             ('auto', 'Automatically recommend')]),
             'role': menu('Choose a system type', [('server', 'Server'), ('workstation', 'Workstation')]),
             'desktop': 'gnome'}
         if preferences['role'] == 'workstation':
-            preferences['desktop'] = menu('Choose a desktop', [('gnome', 'GNOME'), ('cosmic', 'COSMIC')])
+            preferences['desktop'] = menu('Choose a desktop', [(name, name.upper()) for name in DESKTOPS])
     result = plan(args, preferences)
     if not result['candidates']:
         print(json.dumps(result, indent=2))
         raise SetupError('No compatible candidate for these preferences. Run setup again to change them.')
-    candidate = next((item for item in result['candidates'] if saved and item['image'] == saved['image']), None)
-    candidate = candidate or result['recommended']
+    candidate = result['recommended']
+    if saved and not result['manual_selection_required']:
+        candidate = next((item for item in result['candidates'] if item['image'] == saved['image']), candidate)
     if candidate:
         review(candidate, result['hardware'])
-        if confirm('Choose a different compatible image?'):
+        if len(result['candidates']) > 1 and confirm('Choose a different compatible image?'):
             candidate = None
     if not candidate:
         for warning in result['warnings']:
@@ -108,14 +117,15 @@ def wizard(args, store=None):
     if not confirm('Accept these experimental limitations and stage this image?'):
         return
     while True:
+        # Check every attempt, including retries and resumed selections. Keeping
+        # an image name is insufficient if discovery now requires manual review.
+        fresh = plan(args, preferences)
+        if (fresh['hardware'] != result['hardware'] or candidate not in fresh['candidates']
+                or fresh['manual_selection_required'] != result['manual_selection_required']):
+            raise SetupError('Hardware or compatibility changed. Restart setup to review the selection.')
         try:
-            # Re-discover/revalidate immediately before mutation, including resumed selections.
-            fresh = plan(args, preferences)
-            candidate = next((item for item in fresh['candidates'] if item['image'] == candidate['image']), None)
-            if candidate is None:
-                raise SetupError('Hardware/policy changed; restart selection')
             print('Checking registry metadata and signing policy, then staging the image. This can take several minutes.', flush=True)
-            state = stage(store, candidate, fresh['hardware'])
+            state = stage(store, candidate, fresh['hardware'], restart=restart)
             print('Validated destination staged: ' + state['target'])
             print('Reboot with sudo systemctl reboot when ready. Then run sudo current setup to confirm completion.')
             return
@@ -126,7 +136,7 @@ def wizard(args, store=None):
             if recovered['phase'] in ('image-staged', 'destination-booted'):
                 print('Recovered the expected deployment; run current setup to continue.')
                 return
-            if candidate is None or not confirm('Retry this selection without repeating the questionnaire?'):
+            if not confirm('Retry this selection without repeating the questionnaire?'):
                 return
 
 
@@ -140,7 +150,7 @@ def main(argv=None):
     parser.add_argument('--channel', default='latest', help='Published Current channel, e.g. pr-123 for qualification')
     parser.add_argument('--distribution', choices=('auto', 'fedora', 'alma10', 'alma9'), default='auto')
     parser.add_argument('--role', choices=('server', 'workstation'), default='server')
-    parser.add_argument('--desktop', choices=('gnome', 'cosmic'), default='gnome')
+    parser.add_argument('--desktop', choices=DESKTOPS, default='gnome')
     args = parser.parse_args(argv)
     if args.dry_run and args.mode != 'wizard':
         parser.error('--dry-run applies only to wizard; plan is already read-only')

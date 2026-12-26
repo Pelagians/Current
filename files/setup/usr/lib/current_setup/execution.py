@@ -9,6 +9,7 @@ import tempfile
 from contextlib import contextmanager
 
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
+BOOTSTRAP = Path('/usr/share/current/bootstrap')
 PHASES = {'not-configured', 'image-selected', 'image-staged', 'destination-booted',
           'complete', 'recovery-required'}
 
@@ -41,9 +42,24 @@ def status(run=command):
     return dict(value['status'], bootOrder=value.get('spec', {}).get('bootOrder', 'default'))
 
 
+def available(run=command, source=None):
+    """Check before resolving a destination and again just before switching."""
+    current = status(run)
+    rollback = current.get('rollbackQueued') or current.get('bootOrder') == 'rollback'
+    if source is not None and (current.get('staged') or rollback or current['booted'] != source):
+        raise SetupError('Deployment changed during validation; inspect bootc status before retry')
+    if current.get('staged'):
+        raise SetupError('An existing bootc deployment is staged; inspect bootc status before proceeding')
+    if rollback:
+        raise SetupError('A rollback is pending')
+    return current['booted']
+
+
 def image(slot):
-    item = (slot or {}).get('image') or {}
-    return (item.get('image') or {}).get('image'), item.get('imageDigest')
+    item = slot.get('image') if isinstance(slot, dict) else None
+    if not isinstance(item, dict) or not isinstance(item.get('image'), dict):
+        return None, None
+    return item['image'].get('image'), item.get('imageDigest')
 
 
 class Store:
@@ -103,9 +119,25 @@ class Store:
         return state
 
 
-def matches(slot, state):
+def _same_image(slot, state):
     ref, digest = image(slot)
-    return bool(state.get('target') and ref == state['target'] and digest == state.get('digest'))
+    return bool(state.get('target') and ref == state['target'] and isinstance(digest, str)
+                and DIGEST.fullmatch(digest) and digest == state.get('digest'))
+
+
+def matches(slot, state):
+    return _same_image(slot, state) and slot['image']['image'].get('signature') == 'containerPolicy'
+
+
+def restart_source(state, run=command):
+    """Offer a new setup after completion only on the original bootstrap."""
+    if state['phase'] != 'complete' or not BOOTSTRAP.is_file():
+        return None
+    ref, digest = image(state['source'])
+    source = available(run)
+    if not ref or not isinstance(digest, str) or not DIGEST.fullmatch(digest) or image(source) != (ref, digest):
+        raise SetupError('Bootstrap does not match the original setup source. Inspect bootc status before recovery.')
+    return source
 
 
 def reconcile(store, run=command, boot_id=None):
@@ -113,13 +145,16 @@ def reconcile(store, run=command, boot_id=None):
     if state['phase'] in ('not-configured', 'complete'):
         return state
     current = status(run)
-    if matches(current.get('booted'), state):
-        if state['phase'] != 'destination-booted':
-            state = store.save(state, 'destination-booted', error=None)
-        return state
-    if matches(current.get('staged'), state):
-        if state['phase'] != 'image-staged':
-            state = store.save(state, 'image-staged', error=None)
+    for name, phase in (('booted', 'destination-booted'), ('staged', 'image-staged')):
+        slot = current.get(name)
+        if not _same_image(slot, state):
+            continue
+        error = None
+        if not matches(slot, state):
+            phase = 'recovery-required'
+            error = f'The {name} destination lacks enforced containerPolicy. Inspect bootc status before proceeding.'
+        if state['phase'] != phase or state.get('error') != error:
+            state = store.save(state, phase, error=error)
         return state
     boot_id = boot_id or Path('/proc/sys/kernel/random/boot_id').read_text().strip()
     if state['phase'] in ('image-staged', 'destination-booted') or (
@@ -164,7 +199,9 @@ def resolve(candidate, run=command):
 def check_policy(target, policy_path=Path('/etc/containers/policy.json'),
                  key_path=Path('/usr/share/current/cosign.pub')):
     policy = json.loads(policy_path.read_text())
-    repository = target.split('@', 1)[0]
+    # A tag belongs to the final path component. Keep registry ports intact.
+    parent, _, name = target.split('@', 1)[0].rpartition('/')
+    repository = parent + '/' + name.split(':', 1)[0]
     scopes = policy.get('transports', {}).get('docker', {})
     # containers/image gives exact tagged/digested references precedence over
     # repository, namespace, registry, wildcard-domain and default scopes.
@@ -184,31 +221,33 @@ def check_policy(target, policy_path=Path('/etc/containers/policy.json'),
     raise SetupError('Effective container policy does not require the Current repository signing key')
 
 
-def stage(store, candidate, hardware, run=command, policy_check=check_policy, boot_id=None):
+def stage(store, candidate, hardware, run=command, policy_check=check_policy, boot_id=None, restart=False):
     """Caller supplies a candidate freshly recomputed from native hardware."""
     state = store.load()
-    if state['phase'] in ('complete', 'destination-booted', 'image-staged'):
+    source = restart_source(state, run) if restart else None
+    if source:
+        # Preserve prior acceptance through cancellation and across retries. Only
+        # replace the transaction when the user accepts the new staging review.
+        state = {'schema': 1, 'history': state['history'],
+                 'previous_completion': {'target': state['target'], 'digest': state['digest']}}
+    elif state['phase'] in ('complete', 'destination-booted', 'image-staged'):
         raise SetupError('Reconcile/resume the existing transaction before staging another image')
-    current = status(run)
-    if current.get('staged'):
-        raise SetupError('An existing bootc deployment is staged; inspect bootc status before proceeding')
-    if current.get('rollbackQueued') or current.get('bootOrder') == 'rollback':
-        raise SetupError('A rollback is pending')
+    else:
+        source = available(run)
+        if _same_image(source, state) and not matches(source, state):
+            raise SetupError('Booted destination lacks enforced containerPolicy. Return to the bootstrap for recovery.')
     state = store.save(state, 'image-selected', candidate=candidate, hardware=hardware,
-                       target=None, digest=None, error=None, source=current['booted'])
+                       target=None, digest=None, revision=None, stage_boot_id=None, error=None, source=source)
     try:
         target, digest, revision = resolve(candidate, run)
         policy_check(target)
         boot_id = boot_id or Path('/proc/sys/kernel/random/boot_id').read_text().strip()
         state = store.save(state, 'image-selected', target=target, digest=digest, revision=revision,
                            stage_boot_id=boot_id)
-        latest = status(run)
-        if (latest.get('staged') or latest.get('rollbackQueued') or latest.get('bootOrder') == 'rollback'
-                or latest['booted'] != state['source']):
-            raise SetupError('Deployment changed during validation; inspect bootc status before retry')
+        available(run, source)
         run(['bootc', 'switch', '--enforce-container-sigpolicy', '--retain', target], timeout=7200)
         if not matches(status(run).get('staged'), state):
-            raise SetupError('bootc returned success without the expected staged deployment')
+            raise SetupError('bootc returned success without the expected policy-verified staged deployment')
         return store.save(state, 'image-staged')
     except (SetupError, OSError, ValueError, KeyboardInterrupt) as error:
         store.save(state, 'recovery-required', error=str(error) or 'Interrupted; reconcile before retry')
