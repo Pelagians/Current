@@ -30,6 +30,8 @@ import uuid
 # truncated record must still fail. The leading newline excludes command echo.
 _AUDIT_INSERTION = r'(?:\[\s*[0-9]+\.[0-9]+\] audit: [^\r\n]*\r?\n)*'
 COMMAND_RC = r'\r?\n' + _AUDIT_INSERTION.join(map(re.escape, 'VM_RC=')) + _AUDIT_INSERTION + r'([0-9]+)'
+DESKTOP_CHOICE = {'gnome': '1', 'cosmic': '2', 'kde': '3'}
+RESTART_SETUP = 'Start setup again on this bootstrap?'
 
 
 def workstation_target(distribution, desktop, target_distribution=None, target_desktop=None):
@@ -251,11 +253,17 @@ def bootc_document(output):
     return document
 
 
-def staged_rebase(output):
+def staged_rebase(output, image, revision):
     lines = re.findall(r'^REBASE_STAGED=(\{[^\r\n]+\})\r?$', terminal_text(output), re.MULTILINE)
     if len(lines) != 1:
         raise RuntimeError('No unique completed rebase receipt captured')
-    return json.loads(lines[0])
+    receipt = json.loads(lines[0])
+    digest = receipt.get('digest', '')
+    if (not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
+            or receipt.get('target') != 'ghcr.io/pelagians/' + image + '@' + digest
+            or receipt.get('revision') != revision):
+        raise RuntimeError('Staged receipt does not identify the requested image and revision')
+    return receipt
 
 
 def console_password(serial):
@@ -276,28 +284,14 @@ def graphical_result(output):
     return None if results[0] == 'pending' else int(results[0])
 
 
-def rebase_program(distribution, environment, channel, revision):
-    # Resolve the standard VM lane through the installed authoritative inventory
-    # and reuse Current's metadata and trust validation, without resetting the
-    # completed first-boot transaction to masquerade as another initial setup.
-    return f"""import json
-from pathlib import Path
-from current_setup.matrix import load_rows
-from current_setup.execution import resolve, check_policy, command, status, image
-rows = load_rows(Path('/usr/share/current/image-matrix.tsv'))
-rows = [r for r in rows if r['architecture']=='x86_64' and r['platform']=={distribution!r} and r['environment']=={environment!r} and r['driver']=='standard']
-assert len(rows)==1, 'No unique standard VM destination'
-candidate = {{'architecture':'x86_64', 'reference':'ghcr.io/pelagians/'+rows[0]['image']+':'+{channel!r}}}
-current=status()
-assert not current.get('staged') and not current.get('rollbackQueued') and current.get('bootOrder')!='rollback', 'Pending deployment exists'
-target,digest,revision=resolve(candidate)
-assert revision=={revision!r}, 'Destination source changed during qualification'
-check_policy(target)
-print('REBASE_RESOLVED='+json.dumps({{'target':target,'digest':digest,'revision':revision}}), flush=True)
-print(command(['bootc','switch','--enforce-container-sigpolicy','--retain',target],timeout=7200), flush=True)
-assert image(status().get('staged'))==(target,digest), 'Expected destination was not staged'
-print('REBASE_STAGED='+json.dumps({{'target':target,'digest':digest,'revision':revision}}), flush=True)
-"""
+def sddm_password_field(tsv, width, height):
+    """Use a single visible Breeze password placeholder below the VM account."""
+    user = visible_control(tsv, width, height, labels=('currenttest',), minimum_y=0)
+    field = visible_control(tsv, width, height, labels=('password', 'password:'), minimum_y=0)
+    if (user and field and user[2] < field[2] < user[2] + height / 3
+            and abs(user[1] - field[1]) < width / 4):
+        return field[1:]
+    return None
 
 
 def session_probe():
@@ -657,7 +651,7 @@ def run(args):
             raise RuntimeError('Login seen without successful Anaconda post-install evidence')
         record('Anaconda reached post-install and rebooted into an authenticated login')
 
-        def login(bootstrap):
+        def login(bootstrap, recovery=False):
             console_password(vm.serial)
             vm.serial.sendline(password)
             shell_prompt = r'\[currenttest@current-vm [^\r\n]*\]\$ '
@@ -667,8 +661,12 @@ def run(args):
             if started_setup:
                 vm.serial.expect(r'\[sudo\] password for currenttest:')
                 vm.serial.sendline(password)
-                step = vm.serial.expect(['Choose a distribution', 'Resume the previous selection?',
-                                         'Destination staged:', 'Current setup is complete.'])
+                step = vm.serial.expect_exact(['Choose a distribution', 'Resume the previous selection?',
+                                               'Destination staged:', 'Current setup is complete.', RESTART_SETUP])
+                if recovery and step != 4:
+                    raise RuntimeError('Completed bootstrap rollback did not offer guided recovery')
+                if step == 4:
+                    vm.serial.sendline('n')
                 if step == 1:
                     vm.serial.sendline('n')
                     vm.serial.expect('Choose a distribution')
@@ -709,6 +707,26 @@ def run(args):
             command('sudo -v')
             vm.serial.sendline('sudo systemctl reboot')
 
+        def exercise_recovery():
+            # Declining at login and pausing a fresh selection must leave the
+            # previous acceptance receipt available for diagnosis.
+            receipt = ('sudo current setup status | python3 -c ' + shlex.quote(
+                "import json,sys; s=json.load(sys.stdin); "
+                "assert s['phase']=='complete' and s['accepted_by_user'] is True; print(s['digest'])"))
+            before = command(receipt)
+            if source_image['imageDigest'] not in before:
+                raise RuntimeError('Original accepted destination missing after bootstrap rollback')
+            vm.serial.sendline('sudo current setup')
+            vm.serial.expect_exact(RESTART_SETUP)
+            vm.serial.sendline('y')
+            vm.serial.expect_exact('Choose a distribution')
+            vm.serial.sendline('q')
+            vm.serial.expect_exact('Setup paused')
+            vm.serial.expect_exact('CURRENT_VM> ')
+            if source_image['imageDigest'] not in command(receipt):
+                raise RuntimeError('Paused recovery lost the original completed receipt')
+            record('Completed rollback offered recovery and preserved acceptance after declining and pausing')
+
         checkpoints = []
         deferred_journals = set()
         report['journal_verification'] = {}
@@ -741,11 +759,12 @@ def run(args):
             ]
             if args.scenario == 'workstation-flow':
                 probes += [
-                    'rpm -q gdm gnome-shell gnome-session cosmic-greeter cosmic-session cosmic-comp greetd',
+                    'rpm -q gdm gnome-shell gnome-session cosmic-greeter cosmic-session cosmic-comp greetd sddm sddm-breeze sddm-wayland-plasma plasma-workspace plasma-workspace-wayland kwin-wayland kwin',
                     'cat /usr/share/current/workstation/desktop.env /usr/share/wayland-sessions/*.desktop',
-                    'systemctl show current-workstation-dm-apply.service display-manager.service gdm.service cosmic-greeter.service greetd.service graphical.target -p Wants -p Requires -p After -p Before -p Conflicts -p FragmentPath -p DropInPaths',
+                    'systemctl show current-workstation-dm-apply.service display-manager.service gdm.service cosmic-greeter.service greetd.service sddm.service graphical.target -p Wants -p Requires -p After -p Before -p Conflicts -p FragmentPath -p DropInPaths',
                     'sudo ls -lR /run/systemd/generator.early; readlink -f /etc/systemd/system/display-manager.service',
-                    'sudo journalctl -b -u current-workstation-dm-apply.service -u gdm.service -u cosmic-greeter.service -u cosmic-greeter-daemon.service --no-pager',
+                    'sudo cat /var/lib/sddm/state.conf',
+                    'sudo journalctl -b -u current-workstation-dm-apply.service -u gdm.service -u cosmic-greeter.service -u cosmic-greeter-daemon.service -u sddm.service --no-pager',
                 ]
             with (evidence / (stage + '-diagnostics.log')).open('w') as output:
                 for probe in probes:
@@ -800,7 +819,7 @@ def run(args):
                 command('chmod 700 ' + path)
 
         def graphical_diagnostics(stage):
-            output = command("loginctl list-sessions --no-pager; sudo journalctl -b --no-pager -u gdm.service -u cosmic-greeter.service -u cosmic-greeter-daemon.service; sudo journalctl -b --no-pager -g 'gdm-password|authentication|avc:|session opened'; sudo ausearch -m AVC,USER_AVC -ts boot -i; sudo ls -ldZ /etc/passwd /etc/shadow /etc/.pwd.lock /var/lib/AccountsService/users /var/home/currenttest; true")
+            output = command("loginctl list-sessions --no-pager; sudo journalctl -b --no-pager -u gdm.service -u cosmic-greeter.service -u cosmic-greeter-daemon.service -u sddm.service; sudo journalctl -b --no-pager -g 'gdm-password|authentication|avc:|session opened'; sudo ausearch -m AVC,USER_AVC -ts boot -i; sudo ls -ldZ /etc/passwd /etc/shadow /etc/.pwd.lock /var/lib/AccountsService/users /var/home/currenttest; true")
             (evidence / (stage + '-authentication.log')).write_text(output)
             labels = command("getent passwd currenttest avahi linuxbrew; getent group avahi linuxbrew; grep -E '^(passwd|group):' /etc/nsswitch.conf; sudo matchpathcon /var/home/currenttest /var/home/currenttest/.local/share/icc /etc/.pwd.lock; systemctl cat brew-setup.service avahi-daemon.service; sudo journalctl -b --no-pager -u brew-setup.service -u avahi-daemon.service; sudo restorecon -nv /var/home/currenttest; if test -d /var/home/currenttest/.local/share/icc; then sudo restorecon -nRv /var/home/currenttest/.local/share/icc; fi; true", timeout=180)
             (evidence / (stage + '-label-account-audit.log')).write_text(labels)
@@ -993,6 +1012,16 @@ def run(args):
             name = stage + ('-before' if before else '') + '-workstation-health.log'
             command('sudo python3 ~/.local/bin/current-vm-workstation-health' + options + ' > ~/current-vm-workstation-health.json && curl -fsS --max-time 30 --data-binary @"$HOME/current-vm-workstation-health.json" http://10.0.2.2:' + str(server.server_port) + '/' + name)
 
+        def flatpak_snapshot(stage):
+            # Read-only evidence of progress, not a claim of convergence. Keep
+            # the asynchronous service undisturbed and bound the inventory read.
+            snapshot = command('systemctl show system-flatpak-setup.service -p ActiveState -p SubState -p Result; '
+                               'sudo journalctl -b -u system-flatpak-setup.service --no-pager -n 100; '
+                               'echo Managed defaults; sudo cat /var/lib/current-flatpak-defaults; '
+                               'echo Installed apps; timeout 15 flatpak --system list --app --columns=application,arch,branch,origin; '
+                               'echo "List exit code: $?"')
+            (evidence / (stage + '-flatpak-snapshot.log')).write_text(snapshot)
+
         def graphical_login(stage, desktop):
             nonlocal graphical_password_pending
             if desktop == 'cosmic':
@@ -1003,13 +1032,29 @@ def run(args):
             command('printf %s ' + shlex.quote(stage) + ' > ~/current-vm-stage')
             ownership = command('bash ~/.local/bin/current-vm-qualify-workstation --system-only')
             (evidence / (stage + '-ownership.log')).write_text(ownership)
+            command('grep -Fx ' + shlex.quote('CURRENT_DESKTOP=' + desktop) + ' /usr/share/current/workstation/desktop.env')
             command('loginctl seat-status seat0 --no-pager; sudo journalctl -b -u display-manager.service --no-pager')
             deadline = time.monotonic() + 180
             words = []
             while time.monotonic() < deadline:
                 vm.screenshot(stage + '-greeter')
-                screen = subprocess.check_output(['tesseract', str(evidence / (stage + '-greeter.png')), 'stdout', 'tsv'], text=True, stderr=subprocess.DEVNULL, timeout=30, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+                path = evidence / (stage + '-greeter.png')
+                options = ['--psm', '11'] if desktop == 'kde' else []
+                screen = subprocess.check_output(['tesseract', str(path), 'stdout', *options, 'tsv'],
+                                                 text=True, stderr=subprocess.DEVNULL, timeout=30,
+                                                 env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
                 (evidence / (stage + '-greeter-ocr.log')).write_text(screen)
+                if desktop == 'kde':
+                    # Breeze exposes the account and password box together. Do
+                    # not send credentials merely because a user tile appeared.
+                    width, height = Image.open(path).size
+                    field = sddm_password_field(screen, width, height)
+                    if field:
+                        vm.qmp.click(*field, width, height)
+                        time.sleep(1)
+                        break
+                    time.sleep(5)
+                    continue
                 words = [line.split('\t') for line in screen.splitlines()[1:] if len(line.split('\t')) == 12]
                 if any(w[11].lower().strip(':') in ('currenttest', 'password') for w in words):
                     break
@@ -1061,6 +1106,8 @@ def run(args):
                         raise RuntimeError('Graphical session qualification failed: ' + proof)
                     if ('DESKTOP=' + desktop.upper()) not in proof.upper():
                         raise RuntimeError('Autostart reported the wrong desktop')
+                    if desktop == 'kde':
+                        command('pgrep -u "$(id -u)" -x plasmashell && pgrep -u "$(id -u)" -x kwin_wayland')
                     if args.expect_locale and not re.search(r'^LANG=' + re.escape(args.expect_locale) + r'\r?$', terminal_text(proof), re.MULTILINE):
                         raise RuntimeError('Graphical session did not retain the installer locale')
                     command('sudo systemctl start avahi-daemon.service')
@@ -1072,6 +1119,7 @@ def run(args):
                         cosmic_rendering(stage, 'after')
                         vm.screenshot(stage + '-session')
                     workstation_health(stage, desktop)
+                    flatpak_snapshot(stage)
                     brew = command('/var/home/linuxbrew/.linuxbrew/bin/brew --version')
                     (evidence / (stage + '-brew-version.log')).write_text(brew)
                     if stage == 'source':
@@ -1092,7 +1140,7 @@ def run(args):
         def booted(stage):
             document = bootc_document(command('sudo bootc status --json'))
             slot = document['status']['booted']['image']
-            if stage not in ('bootstrap', 'recovery-bootstrap') and slot['image'].get('signature') != 'containerPolicy':
+            if stage not in ('bootstrap', 'rollback', 'recovery-bootstrap') and slot['image'].get('signature') != 'containerPolicy':
                 raise RuntimeError('Booted destination lacks enforced signature policy')
             report.setdefault('booted_images', {})[stage] = slot
             return slot
@@ -1104,12 +1152,16 @@ def run(args):
         def reboot_to(stage, distribution, expected, desktop=None):
             request_reboot()
             vm.serial.expect('current-vm login:', timeout=600)
-            login(False)
+            recovery = stage == 'recovery-bootstrap'
+            if login(recovery, recovery=recovery) != recovery:
+                raise RuntimeError('Unexpected bootstrap setup wizard on ' + stage)
             command('sudo -v')
             (evidence / (stage + '-finalization.log')).write_text(command('sudo journalctl -b -1 -u ostree-finalize-staged.service --no-pager'))
             slot = booted(stage)
             if slot['imageDigest'] != expected['imageDigest']:
                 raise RuntimeError('Unexpected booted image at ' + stage + ': ' + json.dumps(slot))
+            if recovery:
+                exercise_recovery()
             retained()
             diagnostics(stage, distribution)
             if desktop:
@@ -1168,10 +1220,13 @@ def run(args):
         vm.serial.sendline('2' if args.scenario == 'workstation-flow' else '1')
         if args.scenario == 'workstation-flow':
             vm.serial.expect('Choose a desktop')
-            vm.serial.sendline('1' if args.desktop == 'gnome' else '2')
-        vm.serial.expect('Choose a different compatible image?')
-        vm.serial.sendline('n')
-        vm.serial.expect('Accept these experimental limitations and stage this image?')
+            vm.serial.sendline(DESKTOP_CHOICE[args.desktop])
+        source_name = args.distribution + '-' + (args.desktop if args.scenario == 'workstation-flow' else 'server')
+        vm.serial.expect_exact('ghcr.io/pelagians/' + source_name + ':' + args.channel)
+        consent = 'Accept these experimental limitations and stage this image?'
+        if vm.serial.expect_exact(['Choose a different compatible image?', consent]) == 0:
+            vm.serial.sendline('n')
+            vm.serial.expect_exact(consent)
         vm.qmp.call('set_link', name='nic0', up=False)
         vm.serial.sendline('y')
         vm.serial.expect('Setup failed:', timeout=120)
@@ -1228,12 +1283,12 @@ def run(args):
             target_distribution = args.target_distribution or args.distribution
             target_desktop = workstation_target(args.distribution, args.desktop, args.target_distribution,
                                                 args.target_desktop) if args.scenario == 'workstation-flow' else None
-            program = rebase_program(target_distribution, target_desktop or 'server', args.target_channel or args.channel, args.image_revision)
-            (evidence / 'rebase-program.py').write_text(program)
-            put_guest('~/current-vm-rebase.py', program)
-            staged = command('sudo env PYTHONPATH=/usr/lib python3 ~/current-vm-rebase.py', timeout=3600)
+            target_name = target_distribution + '-' + (target_desktop or 'server')
+            staged = command(shlex.join(['sudo', 'current', 'rebase', '--image', target_name,
+                                         '--channel', args.target_channel or args.channel,
+                                         '--revision', args.image_revision]), timeout=3600)
             (evidence / 'rebase-staging.log').write_text(staged)
-            target = staged_rebase(staged)
+            target = staged_rebase(staged, target_name, args.image_revision)
             report['rebase_target'] = target
             expected = {'imageDigest': target['digest']}
             reboot_to('rebase-target', target_distribution, expected, target_desktop)
@@ -1283,11 +1338,14 @@ def run(args):
         command('sudo bootc rollback')
         request_reboot()
         vm.serial.expect('current-vm login:', timeout=600)
-        login(True)
+        login(True, recovery=True)
+        if booted('rollback')['imageDigest'] != bootstrap_image['imageDigest']:
+            raise RuntimeError('Rollback did not return to the original bootstrap')
+        exercise_recovery()
         diagnostics('rollback')
         command('sudo bootc status --json; sudo current setup status')
         vm.screenshot('rollback')
-        record('Bootc rollback returned to bootstrap and preserved authenticated login; inspect completed-state semantics')
+        record('Bootc rollback returned to the original bootstrap and preserved authenticated login')
         vm.serial.logfile_read.flush()
         serial = (evidence / 'installation-serial.log').read_bytes()[shutdown_start:].decode('utf-8', errors='replace')
         report['shutdown'] = shutdown_summary(serial, 3 if args.distribution == 'alma9' else 2)
@@ -1326,11 +1384,11 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True, help='New directory; existing paths refused')
     parser.add_argument('--distribution', choices=('fedora', 'alma10', 'alma9'), default='fedora')
     parser.add_argument('--channel', default='br-codex_unified-installer')
-    parser.add_argument('--desktop', choices=('gnome', 'cosmic'), default='gnome')
+    parser.add_argument('--desktop', choices=DESKTOP_CHOICE, default='gnome')
     parser.add_argument('--target-channel', help='Optional independently published destination channel for rebase qualification')
     parser.add_argument('--target-distribution', choices=('fedora', 'alma10', 'alma9'))
-    parser.add_argument('--target-desktop', choices=('gnome', 'cosmic'))
-    parser.add_argument('--image-revision', default='782560bfcb1a853ac9a6a3d3eeb694438794f7e6')
+    parser.add_argument('--target-desktop', choices=DESKTOP_CHOICE)
+    parser.add_argument('--image-revision', required=True)
     parser.add_argument('--scenario', choices=('server-flow', 'reject-btrfs', 'bootstrap-reboot', 'workstation-flow', 'rebase-flow'), default='server-flow')
     parser.add_argument('--require-mdns', action='store_true', help='Require native provider/default mDNS lookups and no Avahi startup warnings')
     parser.add_argument('--require-clean-avahi', action='store_true', help='Reject original Avahi NSS/resolver warnings at every bootstrap and destination checkpoint')

@@ -167,20 +167,38 @@ class UnifiedISO(unittest.TestCase):
     def test_cross_distro_workstations_keep_desktop_unless_explicitly_selected(self):
         for source in ('fedora', 'alma9', 'alma10'):
             for target in ('fedora', 'alma9', 'alma10'):
-                for desktop in ('gnome', 'cosmic'):
+                for desktop in ('gnome', 'cosmic', 'kde'):
                     selected = vm.workstation_target(source, desktop, target)
                     self.assertEqual(selected == desktop, source != target)
-                    self.assertEqual(vm.workstation_target(source, desktop, target, 'gnome'), 'gnome')
+                    for dest in ('gnome', 'cosmic', 'kde'):
+                        self.assertEqual(vm.workstation_target(source, desktop, target, dest), dest)
+
+    def test_sddm_requires_a_unique_password_field_near_the_vm_user(self):
+        def word(label, x, y, confidence=95):
+            return f'5\t1\t1\t1\t1\t1\t{x}\t{y}\t90\t20\t{confidence}\t{label}\n'
+        header = 'level\n'
+        user = word('currenttest', 590, 380)
+        field = word('Password', 520, 455)
+        self.assertEqual(vm.sddm_password_field(header + user + field, 1280, 800), (565, 465))
+        for words in (user, field, user + user + field, user + field + field, user + word('Password', 520, 340),
+                      user + word('Password', 1120, 455), user + word('Password', 520, 455, 45),
+                      word('other', 590, 380) + field):
+            self.assertIsNone(vm.sddm_password_field(header + words, 1280, 800))
 
     def test_vm_rebase_receipt_ignores_echoed_program_and_requires_completion(self):
         echo = "> print('REBASE_STAGED='+json.dumps({'target':target}), flush=True)\r\n"
         receipt = {'target': 'ghcr.io/pelagians/alma9-server@sha256:' + 'a' * 64,
                    'digest': 'sha256:' + 'a' * 64, 'revision': 'b' * 40}
         marker = 'REBASE_STAGED=' + json.dumps(receipt) + '\r\n'
-        self.assertEqual(vm.staged_rebase(echo + '\x1b]0;terminal\x07' + marker), receipt)
+        self.assertEqual(vm.staged_rebase(echo + '\x1b]0;terminal\x07' + marker, 'alma9-server', 'b' * 40), receipt)
         for output in (echo, marker + marker, 'REBASE_RESOLVED=' + json.dumps(receipt)):
             with self.assertRaises(RuntimeError):
-                vm.staged_rebase(output)
+                vm.staged_rebase(output, 'alma9-server', 'b' * 40)
+        for image, revision in (('alma9-kde', 'b' * 40), ('alma9-server', 'a' * 40)):
+            with self.assertRaisesRegex(RuntimeError, 'requested image'):
+                vm.staged_rebase(marker, image, revision)
+        with self.assertRaisesRegex(RuntimeError, 'requested image'):
+            vm.staged_rebase(marker.replace('a' * 64, 'c' * 64, 1), 'alma9-server', 'b' * 40)
 
     def test_vm_bootc_response_requires_a_real_native_digest(self):
         document = {'apiVersion': 'org.containers.bootc/v1', 'status': {'booted': {

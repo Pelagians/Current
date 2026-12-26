@@ -57,6 +57,16 @@ esac
                 self.assertNotEqual(self.qualify().returncode, 0)
                 self.env[key] = original
 
+    def test_plasma_needs_wayland_in_the_session_and_logind(self):
+        self.env.update(XDG_CURRENT_DESKTOP='KDE', DISPLAY=':0')
+        self.assertEqual(self.qualify('KDE').returncode, 0)
+        self.env['TEST_SESSION_TYPE'] = 'x11'
+        self.assertNotEqual(self.qualify('KDE').returncode, 0)
+        self.env['XDG_SESSION_TYPE'] = 'x11'
+        self.assertNotEqual(self.qualify('KDE').returncode, 0)
+        self.env.update(XDG_SESSION_TYPE='wayland', TEST_SESSION_TYPE='wayland', WAYLAND_DISPLAY='')
+        self.assertNotEqual(self.qualify('KDE').returncode, 0)
+
 
 if __name__ == '__main__':
     unittest.main()
