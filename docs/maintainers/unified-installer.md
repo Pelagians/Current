@@ -206,8 +206,11 @@ status --json`, `journalctl -b -u current-setup-reconcile.service`, the setup re
 and the previous boot's journal before changing anything else. Resume with
 `sudo current setup`. Matching a staged or booted digest also requires bootc
 to report `containerPolicy`. After completed rollback, only the original
-bootstrap marker, source reference and digest with no pending deployment
-allow a confirmed restart. A new selection retains the previous accepted
+bootstrap marker and exact source reference with no pending deployment
+allow a confirmed restart. A local rollback must match the original embedded
+manifest digest. A fresh registry return must match the same immutable
+bootstrap pin and its native digest with `containerPolicy` because ISO
+embedding can reserialize layers. A new selection retains the previous accepted
 target and digest. A newer unrelated staged update requires operator review.
 `--retain` preserves the prior image reference; this is not an archival guarantee
 across later unrelated upgrades. Snapshot the disposable VM disk for qualification.

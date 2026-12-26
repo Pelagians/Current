@@ -135,9 +135,16 @@ def restart_source(state, run=command):
         return None
     ref, digest = image(state['source'])
     source = available(run)
-    if not ref or not isinstance(digest, str) or not DIGEST.fullmatch(digest) or image(source) != (ref, digest):
-        raise SetupError('Bootstrap does not match the original setup source. Inspect bootc status before recovery.')
-    return source
+    if isinstance(ref, str) and ref and isinstance(digest, str) and DIGEST.fullmatch(digest):
+        if image(source) == (ref, digest):
+            return source  # Local rollback to the original embedded deployment.
+        # containers-storage reserializes the ISO payload. A signed registry
+        # return must match the original immutable native pin, not that local
+        # manifest. Never infer this equivalence for a tag or an unsigned slot.
+        if (re.fullmatch(r'ghcr\.io/pelagians/current-bootstrap-(?:x86_64|aarch64)@sha256:[0-9a-f]{64}', ref)
+                and matches(source, {'target': ref, 'digest': ref.split('@')[1]})):
+            return source
+    raise SetupError('Bootstrap does not match the original setup source. Inspect bootc status before recovery.')
 
 
 def reconcile(store, run=command, boot_id=None):

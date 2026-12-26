@@ -1196,7 +1196,7 @@ def run(args):
         def booted(stage):
             document = bootc_document(command('sudo bootc status --json'))
             slot = document['status']['booted']['image']
-            if stage not in ('bootstrap', 'rollback', 'recovery-bootstrap') and slot['image'].get('signature') != 'containerPolicy':
+            if stage not in ('bootstrap', 'rollback') and slot['image'].get('signature') != 'containerPolicy':
                 raise RuntimeError('Booted destination lacks enforced signature policy')
             report.setdefault('booted_images', {})[stage] = slot
             return slot
@@ -1358,7 +1358,10 @@ def run(args):
             # A final Fedora reader verifies archives produced across older/newer
             # systemd versions, after source rollback was already qualified.
             command('sudo bootc switch --enforce-container-sigpolicy --retain ' + shlex.quote(receipt['payload']), timeout=1800)
-            reboot_to('recovery-bootstrap', 'fedora', boot_identity(bootstrap_image))
+            pinned = receipt['payload']
+            if boot_identity(bootstrap_image)[0] != pinned:
+                raise RuntimeError('Initial deployment did not retain the signed installer reference')
+            reboot_to('recovery-bootstrap', 'fedora', (pinned, pinned.split('@')[1]))
             diagnostics('journal-final', 'fedora', verify_deferred=True)
             # Read with the original bootstrap's newer systemd. An EL9 reader
             # cannot reliably read every Fedora journal format. Exact native

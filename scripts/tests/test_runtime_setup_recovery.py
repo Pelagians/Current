@@ -102,6 +102,35 @@ class SetupRecovery(unittest.TestCase):
         self.assertNotIn('accepted_by_user', state)
         self.assertIn('complete', state['history'])
 
+    def test_signed_return_to_original_registry_pin_after_iso_reserialization(self):
+        self.source['image']['imageDigest'] = 'sha256:' + 'f' * 64
+        self.source['image']['image'].pop('signature')
+        receipt = self.completed()
+        self.marker.touch()
+        original = slot('current-bootstrap-x86_64', 'a')
+        self.current = {'booted': original}
+        self.assertEqual(ex.restart_source(receipt, self.bootc), original)
+        for change in ('unsigned', 'wrong-digest', 'wrong-reference', 'tag', 'pending'):
+            with self.subTest(change=change):
+                candidate = slot('current-bootstrap-x86_64', 'a')
+                state = json.loads(json.dumps(receipt))
+                self.current = {'booted': candidate}
+                if change == 'unsigned':
+                    candidate['image']['image'].pop('signature')
+                elif change == 'wrong-digest':
+                    candidate['image']['imageDigest'] = 'sha256:' + 'b' * 64
+                elif change == 'wrong-reference':
+                    candidate['image']['image']['image'] = ex.image(slot('other', 'a'))[0]
+                elif change == 'tag':
+                    for item in (state['source'], candidate):
+                        item['image']['image']['image'] = 'ghcr.io/pelagians/current-bootstrap-x86_64:latest'
+                else:
+                    self.current['rollbackQueued'] = True
+                with self.assertRaises(ex.SetupError):
+                    ex.restart_source(state, self.bootc)
+        self.current = {'booted': self.source}
+        self.assertEqual(ex.restart_source(receipt, self.bootc), self.source)
+
     def test_restart_prompt_decline_and_cancel_preserve_receipt(self):
         receipt = self.completed()
         self.marker.touch()
