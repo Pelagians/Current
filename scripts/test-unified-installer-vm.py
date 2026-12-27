@@ -860,6 +860,12 @@ def run(args):
             # Large image pulls can expire sudo's timestamp. Authenticate through
             # the normal prompt before waiting for a reboot that never started.
             command('sudo -v')
+            if args.trace_shutdown and 'FEDORA45' in command("rpm -E 'FEDORA%fedora'"):
+                report['experimental_shutdown_hook'] = True
+                put_guest('~/current-vm-shutdown.sh', Path('scripts/tests/fixtures/fedora-shutdown.sh').read_text())
+                command('sudo install -m 0755 ~/current-vm-shutdown.sh /run/current-vm-shutdown.sh && sudo mkdir -p /run/systemd/system/dracut-shutdown.service.d')
+                command('printf "[Service]\\nExecStopPost=/usr/bin/install -m 0755 /run/current-vm-shutdown.sh /run/initramfs/var/lib/dracut/hooks/shutdown/20-current-etc.sh\\n" | sudo tee /run/systemd/system/dracut-shutdown.service.d/test.conf && sudo systemctl daemon-reload')
+                command('sudo systemctl show dracut-shutdown.service -p ExecStopPost -p ActiveState')
             vm.serial.sendline('sudo systemctl reboot')
 
         def exercise_recovery():
@@ -1513,6 +1519,7 @@ if __name__ == '__main__':
     parser.add_argument('--target-desktop', choices=DESKTOP_CHOICE)
     parser.add_argument('--image-revision', required=True)
     parser.add_argument('--scenario', choices=('server-flow', 'reject-btrfs', 'bootstrap-reboot', 'workstation-flow', 'rebase-flow'), default='server-flow')
+    parser.add_argument('--trace-shutdown', action='store_true', help='Exercise a temporary exitrd hook on Fedora 45 in the disposable VM')
     parser.add_argument('--trace-login', action='store_true', help='In the disposable rebase guest, log policy metadata to serial if D-Bus or logind fails')
     parser.add_argument('--trace-initrd', action='store_true', help='Capture initrd unit and QEMU progress diagnostics for stalled automated installs')
     parser.add_argument('--require-mdns', action='store_true', help='Require native provider/default mDNS lookups and no Avahi startup warnings')
