@@ -54,7 +54,16 @@ The BlueBuild v2 `ExecStart` is wrapped as one `setup` transaction, including fi
 
 There is no explicit GL/VAAPI extension warmup: Flatpak transaction metadata selects related extensions and hardware-specific branches. Explicit runtime installs auto-pin; historical pins cannot safely be attributed to Current and are left intact. Cleanup only calls `flatpak --system uninstall --unused -y --noninteractive`.
 
-`00-current-flatpak.rules` runs before upstream `org.freedesktop.Flatpak.rules` (which grants some wheel operations silently) and normal distro `50-default.rules`. Current's `25-gnome.rules` does not handle Flatpak. The Flatpak rule permits only `appstream-update` and `metadata-update` without authentication for active local sessions. All other Flatpak actions, including unknown future IDs, require wheel membership and `AUTH_ADMIN`, not `AUTH_ADMIN_KEEP`. A scoped admin-identity rule enforces wheel across distro lanes without changing other services. Per-user operations normally do not invoke the system helper/polkit. Sudo/root authorization remains governed by the host sudo policy, including its credential-cache behavior.
+`00-current-flatpak.rules` runs before upstream `org.freedesktop.Flatpak.rules`
+and the distro's `50-default.rules`. Current's `25-gnome.rules` does not handle
+Flatpak. For active local sessions, Current allows `appstream-update` and
+`metadata-update` without authentication. It returns `NOT_HANDLED` for
+`override-parental-controls-update` so upstream policy decides that action.
+All remaining Flatpak actions, including `override-parental-controls` and
+unknown future IDs, require wheel membership and `AUTH_ADMIN`. The scoped
+admin-identity rule selects wheel for all Flatpak actions. Per-user operations
+normally bypass the system helper. The host sudo policy governs sudo access
+and credential caching.
 
 Audit sources: [Flatpak policy and helper](https://github.com/flatpak/flatpak/tree/ddcd5c4ebb545a7a1e7225a96bd44256c61ac5cb/system-helper), [Flatpak transaction dependency and pin handling](https://github.com/flatpak/flatpak/blob/ddcd5c4ebb545a7a1e7225a96bd44256c61ac5cb/common/flatpak-transaction.c), [BlueBuild default-flatpaks v2](https://github.com/blue-build/modules/tree/7d51cca7502a41ef4fd05ad75ff9702f2ef8d147/modules/default-flatpaks/v2/post-boot), and [polkit rule ordering](https://polkit.pages.freedesktop.org/polkit/polkit.8.html). The upstream action set includes `update-remote` and both parental-control overrides; `DeployAppstream` is a D-Bus method, not an allowed polkit action ID.
 
