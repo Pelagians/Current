@@ -3,6 +3,68 @@
 This is a release gate for the shared display-manager reconciler. Unit tests do
 not qualify a bootc image or a successful graphical login.
 
+## Setup API 2 graphical runs
+
+Use the [API 2 ISO and native build receipts](unified-installer.md#uefi-results-for-setup-api-2).
+The original ISO and the destination payloads came from `cc3e16b1`.
+The harness used the installed `current rebase` command with strict locale
+and Avahi checks. All entries below are disposable x86_64 UEFI/KVM tests
+with virtio graphics and Secure Boot disabled. Each linked run passed a real
+password login on the source, target, ordinary target reboot and exact source
+rollback, followed by authenticated recovery on the original bootstrap.
+The harness checked the owner, active Wayland session, desktop processes,
+Homebrew, account data, networking, enforcing SELinux and archive retention.
+KDE requires SDDM, `plasmashell` and `kwin_wayland`. Guest results apply to
+the recorded digests, separate from branch index publication.
+
+| Source | Rebase target | Passing run | Harness |
+| --- | --- | --- | --- |
+| Alma 10 COSMIC | Fedora 45 GNOME | [52043292910](https://github.com/Pelagians/Current/actions/runs/52043292910) | `40bf6343` |
+| Alma 10 GNOME | Alma 9 KDE | [52038670708](https://github.com/Pelagians/Current/actions/runs/52038670708) | `cc3e16b1` |
+| Alma 10 KDE | Alma 9 COSMIC | [52042114358](https://github.com/Pelagians/Current/actions/runs/52042114358) | `41c7c10a` |
+| Alma 10 KDE | Fedora 45 KDE | [52038669927](https://github.com/Pelagians/Current/actions/runs/52038669927) | `cc3e16b1` |
+| Alma 9 COSMIC | Fedora 45 KDE | [52041136568](https://github.com/Pelagians/Current/actions/runs/52041136568) | `41c7c10a` |
+| Alma 9 GNOME | Fedora 45 KDE | [52046670502](https://github.com/Pelagians/Current/actions/runs/52046670502) | `40bf6343` |
+| Alma 9 KDE | Alma 10 COSMIC | [52042703174](https://github.com/Pelagians/Current/actions/runs/52042703174) | `40bf6343` |
+| Alma 9 KDE | Fedora 45 GNOME | [52037855434](https://github.com/Pelagians/Current/actions/runs/52037855434) | `cc3e16b1` |
+| Fedora 45 COSMIC | Alma 9 KDE | [52037855098](https://github.com/Pelagians/Current/actions/runs/52037855098) | `cc3e16b1` |
+| Fedora 45 GNOME | Alma 10 KDE | [52038215047](https://github.com/Pelagians/Current/actions/runs/52038215047) | `cc3e16b1` |
+| Fedora 45 KDE | Alma 10 GNOME | [52038670146](https://github.com/Pelagians/Current/actions/runs/52038670146) | `cc3e16b1` |
+
+### What still needs qualification
+
+- **Alma 10 COSMIC welcome is intermittent.** In [52039050481](https://github.com/Pelagians/Current/actions/runs/52039050481)
+  all four logins succeeded. After Finish, `cosmic-initial-setup` 1.12.0
+  wrote the marker but exited with SIGSEGV. The first-run journal records
+  a disconnected SCTK send. The original boot journal reports a core in
+  `wl_map_insert_at` through `wl_proxy_destroy`. This matches the symptoms
+  in [libcosmic #1490](https://github.com/pop-os/libcosmic/issues/1490)
+  and its [detached worker](https://github.com/pop-os/iced/blob/115018bfb53b32dd0088a4b948231f636b8f5f99/winit/src/platform_specific/wayland/event_loop/mod.rs#L102-L111).
+  The same source and destination digests passed on retry. Retain the failure
+  until an upstream shutdown ordering repair is tested over repeated fresh
+  sessions. Never suppress coredumps or manufacture a marker.
+- The original [Alma 9 COSMIC source](https://github.com/Pelagians/Current/actions/runs/52038668251)
+  and [target](https://github.com/Pelagians/Current/actions/runs/52038215282)
+  runs stopped before credentials because OCR merged the password label and
+  lock icon. The same images passed after reading the label in the selected
+  account region. [Alma 10 welcome](https://github.com/Pelagians/Current/actions/runs/52039051609)
+  was still advancing when a 24-frame limit expired. Separate pointer and
+  button events and a bounded five-minute deadline replaced that limit.
+- The harness distinguishes fresh welcome actions from retained completion
+  after reboot or rollback. A later journal check also rejects user-manager
+  failures without relying on coredump storage. Replaying all 12 saved session
+  journals caught the one failed welcome. On the successful runs, sampled
+  first-run and portal frames showed accessible controls and clean dock edges.
+  Alma 9 still logs portal disconnects on shutdown. No panic or core occurred
+  in the ten COSMIC sessions of the passing runs. Physical graphics and
+  extended use remain unqualified.
+- [EFI maintenance after a Fedora 45 boot](unified-installer.md#firmware-ownership-across-distribution-changes)
+  remains open. Fedora 44's bootupd cannot read the newer saved state. This
+  affects the update service even though the firmware path and rollback work.
+  Some Flatpak snapshots also show the service still installing applications.
+  They do not prove eventual managed-default cleanup or preservation of
+  arbitrary third-party applications.
+
 ## Inspected package contracts (2026-09-30)
 
 Binary RPMs were downloaded and their payloads extracted without installing them:

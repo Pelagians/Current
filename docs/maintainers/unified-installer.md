@@ -15,6 +15,96 @@ ordinary target reboot and rollback login evidence for every pair. Inspect
 Flatpak snapshots separately from session success. Retest graphical login on
 real hardware before claiming any GPU qualification.
 
+### UEFI results for setup API 2
+
+Both [native installer artifacts](https://github.com/Pelagians/Current/actions/runs/52036267852)
+and all [12 standard x86_64 images](https://github.com/Pelagians/Current/actions/runs/52036266284)
+built at `cc3e16b1b7e073d86b13b72a82e10fea2b6509f7`.
+The [x86_64 ISO](https://github.com/Pelagians/Current/actions/runs/52036267852/artifacts/17946962986)
+has SHA-256 `ec3025fe4c158839b1e5f5e9a7357b662cb428f56ba7d1d3acb6e2cf09acb566`.
+The [aarch64 ISO](https://github.com/Pelagians/Current/actions/runs/52036267852/artifacts/17947455704)
+has a build receipt only. All guest results here used fresh x86_64 UEFI/KVM
+disks with Secure Boot disabled. Native image references in the VM receipts
+include the run, attempt and distro version. Store the receipts alongside any
+copied artifacts.
+
+- [Bootstrap reboot](https://github.com/Pelagians/Current/actions/runs/52037855032)
+  passed the XFS feature, locale, authenticated setup, network, journal and
+  shutdown checks. The language screen still shows Anaconda Bluesky test
+  branding and missing Japanese and Chinese glyphs.
+  [Btrfs refusal](https://github.com/Pelagians/Current/actions/runs/52037855432)
+  left the entire disk unallocated and Begin Installation disabled.
+- [Alma 9 server](https://github.com/Pelagians/Current/actions/runs/52037855363)
+  passed the first boot, ordinary reboot, exact rollback and preserved setup
+  receipt. The [prior guest](https://github.com/Pelagians/Current/actions/runs/52027744148)
+  lost D-Bus access to the SELinux contexts. The Alma 9 tmpfiles rule restores
+  only the policy directory label. Both corrected boots deferred the foreign
+  EFI update and retained the Fedora firmware entry.
+- In all six runs below the installed `current rebase` staged a signed target.
+  Boot, ordinary target reboot, exact source rollback, authenticated recovery,
+  retained account/network, enforcing SELinux and closed journals passed.
+  The harness checked five shutdown pivots and oldroot unmounts per guest.
+  These results do not clear the bootupd maintenance issue below.
+
+| Source server | Target server | UEFI run |
+| --- | --- | --- |
+| Fedora 45 | Alma 9 | [52037855056](https://github.com/Pelagians/Current/actions/runs/52037855056) |
+| Alma 9 | Fedora 45 | [52037855867](https://github.com/Pelagians/Current/actions/runs/52037855867) |
+| Fedora 45 | Alma 10 | [52038214987](https://github.com/Pelagians/Current/actions/runs/52038214987) |
+| Alma 10 | Fedora 45 | [52038215068](https://github.com/Pelagians/Current/actions/runs/52038215068) |
+| Alma 10 | Alma 9 | [52038215398](https://github.com/Pelagians/Current/actions/runs/52038215398) |
+| Alma 9 | Alma 10 | [52038215180](https://github.com/Pelagians/Current/actions/runs/52038215180) |
+
+See the [workstation runs](workstation-rebase-qualification.md#setup-api-2-graphical-runs)
+for the separate graphical login, onboarding and rollback results.
+
+### Verified native VM payloads
+
+Across the 20 passing runs, all 12 standard images booted. The six server
+and eleven workstation pairs checked 85 shutdowns. The standalone bootstrap
+and Alma 9 rollback tests added four. There were 44 graphical logins. Three
+earlier harness failures and a genuine intermittent welcome crash are recorded
+in the workstation table's notes. Passing retries do not clear the crash.
+
+The installed bootstrap kept its registry reference pinned to
+`sha256:0b1a4b66f12adf391df3dac24d46637f506f1b4afd2f3e6eef18bbd2a2a33aa5`.
+Its reserialized ISO manifest had the booted digest
+`sha256:69a97e894e6d5a2cea79f15a560476315bf56382490ae7bce4948f1484a02964`.
+All signed destinations below were checked against the source revision
+and the native digest. The branch publication is a separate build.
+
+| Image | Booted x86_64 digest |
+| --- | --- |
+| `alma10-cosmic` | `sha256:b2f41ddfc11c3c790448b802b252a634da542ad5b66027afa678e27ffe5334c2` |
+| `alma10-gnome` | `sha256:537b9639ac749dfdeb0e9de746fd643d4002baa664420ecca6640f9a137594be` |
+| `alma10-kde` | `sha256:31c1b75539aac6e32529d45a7b74db04d157b436ca22cb027f3aa8c6bb952545` |
+| `alma10-server` | `sha256:02bc08dca377c2445f96cf570fbbed4088a77ec726d6a19c9aa44ba0550b678a` |
+| `alma9-cosmic` | `sha256:63ea9e0eb5ddde72fcb6dc593852cbc799f919317e063358103fdf3f04ba0ae0` |
+| `alma9-gnome` | `sha256:77728222a2ed826c04a70b512ef47ada9f2d8084ec8d5e87ed7095802a1e7ee1` |
+| `alma9-kde` | `sha256:e815c431c6dbab9966e3d10947c5deec8518c284d48a5b01fb3b8c9352dda891` |
+| `alma9-server` | `sha256:326ec10371e360b44e56da202a8f85e7fd3b13d6f2ce27e1d62ed279f69d99d0` |
+| `fedora-cosmic` | `sha256:f96a12367cfdb33b7b889654ae50e44057f5b02530924e45ef32fa663699e07e` |
+| `fedora-gnome` | `sha256:5eab5f4172e51675635db5a46eb24c723c4fc49bb2981e3143ca48885e26c849` |
+| `fedora-kde` | `sha256:7f05f22a256a069cd4764cb446ed1464bc65c82d2bfebe5fa3338f17888e5186` |
+| `fedora-server` | `sha256:7a469249e09ade8d5de778d367703e17a996e0912a10ecfba6bae0f828f535b4` |
+
+### Fedora 45 shutdown
+
+[Before the fix](https://github.com/Pelagians/Current/actions/runs/52030345761),
+both Fedora KDE exits left the XFS root device busy after the oldroot unmount.
+[systemd](https://github.com/systemd/systemd/blob/v262.2/src/shutdown/umount.c#L440-L468)
+parked the OSTree `/etc` bind below `/run/shutdown/mounts`.
+[dracut](https://github.com/dracut-ng/dracut/blob/111/modules.d/86shutdown/shutdown.sh#L26-L68)
+moved that tree to `/oldsys/run` before unmounting oldroot.
+A [disposable exitrd probe](https://github.com/Pelagians/Current/actions/runs/52031392903)
+confirmed the remaining mount and its XFS device. The temporary probe was removed.
+Fedora now ships a shutdown hook before device-mapper teardown. It recognizes
+only a read-only XFS bind for the deployment's exact `etc` directory in that
+parking area. It requests an ordinary bounded unmount and lets dracut retry
+a busy mount. [Packaged hook](https://github.com/Pelagians/Current/actions/runs/52036037464)
+and [KDE rerun](https://github.com/Pelagians/Current/actions/runs/52038670146)
+both showed the XFS unmount without a final device-mapper failure.
+
 ### Reproducing the VM runs
 
 For a full candidate run the existing current-builder workflow. To iterate on
@@ -51,6 +141,11 @@ diffs managed EFI files against the new payload. Its [removal step](https://gith
 can retire another vendor's loaders. Updating the firmware entry is part of
 installation, separate from this update path.
 
+The [captured EFI inventory](https://github.com/Pelagians/Current/actions/runs/52035846731)
+shows both Fedora executables disappearing when bootupd replaced Fedora
+GRUB 2.12 with AlmaLinux GRUB 2.06. The same [Alma 10 → Alma 9 failure](https://github.com/Pelagians/Current/actions/runs/52033469350)
+reproduced on the ordinary target reboot.
+
 All API 2 images add a vendor `ExecCondition` to `bootloader-update.service`.
 Compare the architecture-specific shim and GRUB pair in the installed
 `/boot/bootupd-state.json` inventory with the versioned or legacy image
@@ -65,6 +160,18 @@ Do not force a foreign `bootupctl update`. If a previous test image has
 already lost the firmware entry's loader, use trusted vendor rescue media
 to restore the original signed boot chain before trying a rollback. The
 guard prevents new changes and cannot restore missing files.
+
+**Open maintenance issue after Fedora 45.** The [Alma 9 → Fedora 45 run](https://github.com/Pelagians/Current/actions/runs/52037855867)
+retained the correct EFI owner and booted all deployments. Its
+`recovery-bootstrap-diagnostics.log` still shows a failed automatic update
+and failed manual status probe. The Fedora 45 [bootupd 0.4.1 module](https://github.com/coreos/bootupd/blob/v0.4.1/src/packagesystem.rs#L14-L20)
+accepts the older `rpm_evr` field but writes `evr`.
+The Fedora 44 [0.3.2 reader](https://github.com/coreos/bootupd/blob/v0.3.2/src/packagesystem.rs#L14-L18)
+requires `rpm_evr`. Older Alma tools can also fail the diagnostic
+`bootupctl status` probe despite correct vendor deferral. Do not edit the
+state or downgrade the EFI files. Use a compatible Fedora deployment for
+maintenance. Qualify a native backward-compatible reader or updated bootstrap
+before release. A successful VM rollback alone does not qualify EFI servicing.
 
 ### Fedora 44 live boot regression
 
@@ -198,6 +305,12 @@ open and uses 580.196.11 for proprietary support. On an open-capable GPU,
 Review each new version against the image packages and NVIDIA release notes.
 These snapshots guide filtering, while actual distro packages may differ.
 No RPM download or extraction is required at setup time.
+
+The [Fedora ARM build](https://github.com/Pelagians/Current/actions/runs/52042202871/job/160913906717)
+installed 620.85.02. The corresponding Fedora 45 aarch64 driver RPM's
+`supported-gpus.json` produced the same 843 open-module keys and names as
+the pinned 620.70.10 table. The other sampled server builds used the pinned
+versions. These are PCI inventory checks only. No NVIDIA hardware was booted.
 
 All recommendations report inventory-only build status and false boot/driver
 qualification. Registry resolution verifies a single native child, architecture,

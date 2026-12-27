@@ -8,7 +8,7 @@ Build success alone does not establish their effect.
 - The portal patch replaces an unrecoverable Wayland-dispatch panic with a logged
   unsuccessful process exit. It preserves native service recovery and error
   visibility; it does not turn disconnects into successes or disable coredumps.
-- Native 1.9 and 1.11 welcome specify an initial size within its existing maximum limits.
+- Native 1.9 and 1.12 welcome specify an initial size within its existing maximum limits.
   The vendor default initial size is 1024×768, larger than the application's
   900×650 maximum. Its content scrolls within the available height while native
   Back/Next/Finish remain outside the scroll area. No completion marker,
