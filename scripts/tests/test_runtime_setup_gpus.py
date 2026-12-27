@@ -70,6 +70,12 @@ class GPUSelection(unittest.TestCase):
         self.assertEqual(result['recommended']['driver'], 'nvidia-open')
         self.assertIn('H100', ' '.join(result['recommended']['reasons']))
 
+    def test_subsystem_can_identify_different_model_with_same_driver(self):
+        for device, model in [('1e30', 'Quadro RTX 6000'), ('1e30:1028:129e', 'Quadro RTX 8000')]:
+            result = self.selection(device)['recommended']
+            self.assertEqual(result['driver'], 'nvidia-open')
+            self.assertIn(model, ' '.join(result['reasons']))
+
     def test_explicit_missing_lane_requires_manual_fallback(self):
         result = self.selection('1b80', arch='aarch64', distribution='alma9')
         self.assertIsNone(result['recommended'])

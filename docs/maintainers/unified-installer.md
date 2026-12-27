@@ -117,8 +117,8 @@ The companion JSON is compatibility evidence, not another image inventory:
   [Alma 10 architecture policy](https://wiki.almalinux.org/release-notes/10.0.html).
 - AMD/Intel and recognized virtual graphics use standard images without claiming
   device-level rendering qualification. Headless systems also use standard.
-- The schema-2 compatibility catalogue contains 611 entries for 459 NVIDIA
-  device IDs. Of those entries, 233 require a matching subsystem vendor and
+- The schema-2 compatibility catalogue contains 1,146 entries for 459 NVIDIA
+  device IDs. Of those entries, 768 require a matching subsystem vendor and
   subsystem device. Match exact subsystem records first. Only explicit generic
   records permit device-only matching. Multiple NVIDIA GPUs require a common
   driver. Prefer open when possible, including hybrid systems. Hide other lanes.

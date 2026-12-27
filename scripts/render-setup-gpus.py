@@ -78,10 +78,11 @@ def render(directory):
         generic = key.split(':')[0]
         drivers = [d for d, table in branches.items() if key in table or generic in table]
         name = next(table[key] for table in branches.values() if key in table)
-        # Collapse redundant OEM aliases only where a generic match exists.
-        if generic in entries and drivers == entries[generic]['drivers']:
+        # OEM variants can identify a different model on the same driver.
+        entry = {'name': name, 'drivers': drivers}
+        if entry == entries.get(generic):
             continue
-        entries[key] = {'name': name, 'drivers': drivers}
+        entries[key] = entry
     header = {'schema': 2, 'qualification': 'experimental',
               'cpu_levels': {'fedora': 1, 'alma9': 2, 'alma10': 3},
               'nvidia_versions': {'nvidia-580': old, 'nvidia-open': new}}
