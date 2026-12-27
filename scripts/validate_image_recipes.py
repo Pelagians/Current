@@ -73,14 +73,14 @@ def validate_recipe(row, platforms):
     check('shared/nvidia-base', nvidia)
     check('shared/nvidia-open-common', driver == 'nvidia-open')
     check('alma/nvidia-common', alma and nvidia)
-    check('alma/nvidia-open', alma and driver == 'nvidia-open')
-    check('alma9/nvidia-open', platform == 'alma9' and driver == 'nvidia-open')
-    check('alma9/nvidia-580', platform == 'alma9' and driver == 'nvidia-580')
-    check('fedora/nvidia-580', platform == 'fedora' and driver == 'nvidia-580')
-    check('fedora/nvidia-open', platform == 'fedora' and driver == 'nvidia-open')
-    check('fedora/nvidia-akmod', platform == 'fedora' and nvidia)
-    for family in ('alma', 'alma9', 'fedora'):
-        check(f'{family}/nvidia-workstation', workstation and nvidia and platform.startswith(family))
+    family = 'alma' if alma else 'fedora'
+    extras = f'{family}/nvidia-workstation' if workstation else None
+    check('alma/nvidia-open', alma and driver == 'nvidia-open', before=extras)
+    check('alma9/nvidia-580', platform == 'alma9' and driver == 'nvidia-580', before=extras)
+    check('fedora/nvidia-580', platform == 'fedora' and driver == 'nvidia-580', before=extras)
+    check('fedora/nvidia-open', platform == 'fedora' and driver == 'nvidia-open', before=extras)
+    check('alma/nvidia-workstation', workstation and nvidia and alma)
+    check('fedora/nvidia-workstation', workstation and nvidia and platform == 'fedora')
 
     return graph
 

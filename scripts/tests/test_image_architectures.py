@@ -187,38 +187,22 @@ fi
             with self.subTest(environment=environment):
                 self.run_picker('aarch64', selected_image=f'fedora-{environment}-nvidia-580')
 
-    def test_cuda_repo_maps_native_arm_to_sbsa(self):
-        layer = (ROOT / 'recipes/layers/alma/nvidia-common.yml').read_text()
-        snippet = layer.split('RUN ', 1)[1].split('\n  - type:', 1)[0]
-        for arch in ('x86_64', 'aarch64', 'riscv64'):
-            for major in ('9', '10'):
-                with self.subTest(arch=arch, major=major), tempfile.TemporaryDirectory() as directory:
-                    tmp = Path(directory)
-                    marker = tmp / 'os-release-meta.env'
-                    marker.write_text('EL_MAJOR=' + major + '\n')
-                    for name, content in {
-                        'uname': 'printf "%s\\n" "$TEST_ARCH"\n',
-                        'curl': 'printf "%s\\n" "$*" >> "$TEST_DIR/calls"\n',
-                        'dnf': 'printf "%s\\n" "$*" >> "$TEST_DIR/calls"\n'
-                               'if [[ "$*" == "config-manager --help" && "$TEST_MAJOR" == 9 ]]; then printf "%s\\n" --set-disabled; fi\n',
-                    }.items():
-                        script = tmp / name
-                        script.write_text('#!/bin/bash\n' + content)
-                        script.chmod(0o755)
-                    env = dict(os.environ, TEST_ARCH=arch, TEST_MAJOR=major, TEST_DIR=str(tmp),
-                               PATH=str(tmp) + ':' + os.environ['PATH'])
-                    command = snippet.replace('/usr/share/current/os-release-meta.env', str(marker))
-                    result = subprocess.run(['bash', '-euc', command], env=env, text=True, capture_output=True)
-                    if arch == 'riscv64':
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse((tmp / 'calls').exists())
-                    else:
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        cuda_arch = 'sbsa' if arch == 'aarch64' else 'x86_64'
-                        calls = (tmp / 'calls').read_text()
-                        self.assertIn(f'/rhel{major}/{cuda_arch}/cuda-rhel{major}.repo', calls)
-                        expected = f'--set-disabled cuda-rhel{major}-{cuda_arch}' if major == '9' else f'cuda-rhel{major}-{cuda_arch}.enabled=0'
-                        self.assertIn(expected, calls)
+    def test_alma_open_module_license_for_installed_kernel(self):
+        layer = ROOT / 'recipes/layers/alma/nvidia-open.yml'
+        check = yaml.safe_load(layer.read_text())['modules'][-1]['snippets'][-1].removeprefix('RUN ')
+        stubs = '''
+kernel=$1
+module_license=$2
+rpm() { echo "$kernel"; }
+depmod() { indexed=$1; }
+modinfo() { [[ "$indexed" == "$kernel" && "$*" == "-k $kernel -F license nvidia" ]] && echo "$module_license"; }
+'''
+        for kernel in ('5.14.0-test.el9.x86_64', '6.12.0-test.el10.aarch64'):
+            for license, valid in (('Dual MIT/GPL', True), ('NVIDIA', False)):
+                with self.subTest(kernel=kernel, license=license):
+                    result = subprocess.run(['bash', '-c', stubs + check, 'bash', kernel, license],
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode == 0, valid, result.stderr)
 
 
 if __name__ == '__main__':

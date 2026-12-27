@@ -28,4 +28,4 @@ These files are the reusable composition units included from image recipes with 
 - `fedora/nvidia-open.yml`, `fedora/nvidia-580.yml`: Fedora GPU lanes, including the proprietary R580 akmod-built lane.
 - `fedora/nvidia-workstation.yml`: common Fedora NVIDIA workstation extras with explicit R580, x64 open and ARM open package sources. Negativo17 repos are restored only for this transaction and removed afterward.
 - `alma9/nvidia-580.yml`: the Alma 9 implementation of the public NVIDIA 580 lane shared by server and workstation images, using Alma/NVIDIA prebuilt module-stream kmods.
-- `alma9/nvidia-workstation.yml`: Alma 9 NVIDIA workstation-only media backend additions, kept out of the server lane.
+- `alma/nvidia-workstation.yml` provides the display and video decoding packages for Alma 9 and 10 NVIDIA workstations.

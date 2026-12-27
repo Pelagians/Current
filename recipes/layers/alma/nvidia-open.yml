@@ -10,3 +10,11 @@ modules:
         - nvidia-driver
         - nvidia-driver-cuda
         - cuda-toolkit
+
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eux;
+        kernel_version="$(rpm -q kernel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')";
+        depmod "$kernel_version";
+        test "$(modinfo -k "$kernel_version" -F license nvidia)" = 'Dual MIT/GPL'

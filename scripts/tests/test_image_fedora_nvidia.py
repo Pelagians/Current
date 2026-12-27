@@ -12,8 +12,7 @@ BODY = BUILD.read_text()
 
 
 class FedoraNvidia(unittest.TestCase):
-    def workstation(self, variant, arch, fail_install=False):
-        body = (ROOT / 'files/scripts/fedora-nvidia-workstation.sh').read_text()
+    def run_phase(self, variant, arch, phase, fail_install=False):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             repos = tmp / 'repos'
@@ -29,6 +28,7 @@ while (($#)); do
 done''',
                 'dnf': '''printf 'dnf %s\\n' "$*" >> "$TEST_DIR/calls"
 [[ "$TEST_FAIL_INSTALL" == 0 ]]''',
+                'rpm': 'echo "rpm $*" >> "$TEST_DIR/calls"',
                 'ldconfig': 'echo ldconfig >> "$TEST_DIR/calls"',
             }.items():
                 path = tmp / name
@@ -37,23 +37,42 @@ done''',
             env = dict(os.environ, PATH=str(tmp) + ':' + os.environ['PATH'], TEST_DIR=str(tmp),
                        CURRENT_NVIDIA_VARIANT=variant, TEST_ARCH=arch,
                        TEST_FAIL_INSTALL=str(int(fail_install)))
-            result = subprocess.run(['bash', '-euc', body.replace('/etc/yum.repos.d', str(repos))],
-                                    env=env, capture_output=True, text=True)
+            body = BODY.replace('/etc/yum.repos.d', str(repos))
+            body += '\nbuild_akmod() { echo "akmod $repo $expected_license" >> "$TEST_DIR/calls"; }\nmain "$1"'
+            result = subprocess.run(['bash', '-euc', body, 'test', phase], env=env, capture_output=True, text=True)
             calls = (tmp / 'calls').read_text() if (tmp / 'calls').exists() else ''
             remaining = {p.name: p.read_text() for p in repos.iterdir()}
             return result, calls, remaining
 
-    def test_workstation_sources_preserve_packages_cleanup_and_admin_repos(self):
-        for variant, arch, repo in (
-                ('580', 'x86_64', 'fedora-nvidia-580'),
-                ('580', 'aarch64', 'fedora-nvidia-580'),
-                ('open', 'x86_64', 'cuda-fedora44-x86_64'),
-                ('open', 'aarch64', 'fedora-nvidia')):
+    def test_driver_and_workstation_use_matching_sources(self):
+        for variant, arch, repo, license in (
+                ('580', 'x86_64', 'fedora-nvidia-580', 'NVIDIA'),
+                ('580', 'aarch64', 'fedora-nvidia-580', 'NVIDIA'),
+                ('open', 'x86_64', 'cuda-fedora44-x86_64', None),
+                ('open', 'aarch64', 'fedora-nvidia', 'Dual MIT/GPL')):
             with self.subTest(variant=variant, arch=arch):
-                result, calls, remaining = self.workstation(variant, arch)
+                result, calls, remaining = self.run_phase(variant, arch, 'driver')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('rpm -q gcc kernel-headers', calls)
+                self.assertNotIn('libva-nvidia-driver', calls)
+                self.assertNotIn('nvidia-settings', calls)
+                if license:
+                    self.assertIn(f'akmod {repo} {license}', calls)
+                    self.assertIn(f'https://negativo17.org/repos/{repo}.repo', calls)
+                    self.assertNotIn(repo + '.repo', remaining)
+                else:
+                    self.assertIn('/fedora44/x86_64/cuda-fedora44.repo', calls)
+                    self.assertIn(f'dnf config-manager setopt {repo}.enabled=0', calls)
+                    self.assertIn(f'--enablerepo={repo} install kmod-nvidia-open-dkms nvidia-open '
+                                  'nvidia-driver nvidia-driver-cuda cuda-toolkit', calls)
+                    self.assertNotIn('akmod', calls)
+                    self.assertIn('cuda.repo', remaining)
+
+                result, calls, remaining = self.run_phase(variant, arch, 'workstation')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f'dnf -y --setopt=install_weak_deps=False --enablerepo={repo} '
-                              'install libnvidia-cfg libnvidia-fbc nvidia-libXNVCtrl nvidia-settings\n', calls)
+                              'install libnvidia-cfg libnvidia-fbc nvidia-libXNVCtrl nvidia-settings libva-nvidia-driver\n', calls)
+                self.assertNotIn('akmod', calls)
                 self.assertEqual('curl ' in calls, repo != 'cuda-fedora44-x86_64')
                 if repo != 'cuda-fedora44-x86_64':
                     self.assertIn(f'https://negativo17.org/repos/{repo}.repo', calls)
@@ -62,17 +81,18 @@ done''',
                 self.assertEqual(remaining, {'cuda.repo': 'existing NVIDIA repo',
                                              'administrator.repo': 'administrator repo'})
 
-    def test_workstation_rejects_unknown_variant_or_architecture_before_changes(self):
-        for variant, arch in (('unknown', 'x86_64'), ('open', 'riscv64'), ('580', 'riscv64')):
-            with self.subTest(variant=variant, arch=arch):
-                result, calls, remaining = self.workstation(variant, arch)
+    def test_invalid_source_or_phase_fails_before_changes(self):
+        for variant, arch, phase in (('unknown', 'x86_64', 'driver'), ('open', 'riscv64', 'driver'),
+                                     ('580', 'riscv64', 'workstation'), ('open', 'x86_64', 'unknown')):
+            with self.subTest(variant=variant, arch=arch, phase=phase):
+                result, calls, remaining = self.run_phase(variant, arch, phase)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Unsupported NVIDIA variant/architecture', result.stderr)
+                self.assertIn('Unsupported NVIDIA', result.stderr)
                 self.assertFalse(calls)
                 self.assertEqual(set(remaining), {'cuda.repo', 'administrator.repo'})
 
     def test_workstation_failed_install_stops_transaction(self):
-        result, calls, _ = self.workstation('open', 'aarch64', fail_install=True)
+        result, calls, _ = self.run_phase('open', 'aarch64', 'workstation', fail_install=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('ldconfig\n', calls)
 
@@ -217,7 +237,8 @@ else printf '%s SMP preempt mod_unload aarch64' "$TEST_KERNEL"; fi
                                         env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = (tmp / 'calls').read_text()
-                self.assertEqual('kernel-headers' in calls, variant == '580')
+                self.assertIn('dnf -y remove akmod-nvidia akmods kernel-devel\n', calls)
+                self.assertNotIn('kernel-headers', calls)
                 self.assertEqual('rpm -q cuda cuda-devel cuda-nvcc' in calls, variant == 'open')
                 self.assertEqual('nvcc -c ' in calls, variant == 'open')
                 self.assertEqual('nvcc --version' in calls, variant == 'open')

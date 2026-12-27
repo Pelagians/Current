@@ -98,9 +98,8 @@ GNOME, COSMIC and KDE Plasma are workstation-environment implementations.
 - `shared/nvidia-base.yml` owns the common NVIDIA repo bootstrap, NVIDIA container toolkit setup, NVIDIA PCP PMDA package, copied NVIDIA support payloads, and kernel args.
 - `shared/nvidia-open-common.yml` owns the open-driver helper shim.
 - `alma/nvidia-common.yml` and `alma/nvidia-open.yml` own the Alma-family NVIDIA lanes.
-- `fedora/nvidia-open.yml` owns the architecture-specific Fedora open-driver dispatcher on top of the shared NVIDIA layers.
-- `fedora/nvidia-580.yml` selects the proprietary R580 contract; `fedora/nvidia-open.yml` selects NVIDIA CUDA packages on x64 and native Negativo17 open modules on ARM. R580 on both CPUs and ARM open use `fedora/nvidia-akmod.yml` for the exact signed header pair, kernel-preserving transactions, image-time module build, flavour/vermagic verification and cleanup. x64 open skips that akmod transaction. ARM open CUDA uses Negativo17's `cuda`/`cuda-devel` packages explicitly.
-- `fedora/nvidia-workstation.yml` installs the common workstation userspace extras, selecting the R580, x64 open or ARM open repository from the existing variant and native architecture. Temporary Negativo17 repository files are removed after the transaction.
+- `fedora/nvidia-580.yml` and `fedora/nvidia-open.yml` select the driver variant. `files/scripts/fedora-nvidia-build.sh` uses NVIDIA's CUDA repository for x64 open and builds akmods from Negativo17 for ARM open and both R580 architectures.
+- `fedora/nvidia-workstation.yml` calls the same script for the display packages. Each phase removes temporary Negativo17 repository files after use.
 
 ## Current namespace
 

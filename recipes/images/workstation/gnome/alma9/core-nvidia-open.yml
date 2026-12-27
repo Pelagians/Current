@@ -8,9 +8,9 @@ platforms:
   - linux/arm64
 modules:
   - from-file: layers/alma9/core.yml
-  - from-file: layers/alma9/nvidia-open.yml
+  - from-file: layers/alma/nvidia-open.yml
   - from-file: layers/alma9/workstation.yml
   - from-file: layers/alma9/gnome.yml
-  - from-file: layers/alma9/nvidia-workstation.yml
+  - from-file: layers/alma/nvidia-workstation.yml
   - type: initramfs
   - type: signing

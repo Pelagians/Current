@@ -41,11 +41,8 @@ verify_modules() {
 }
 
 cleanup_build_packages() {
-  build_packages=(akmod-nvidia akmods kernel-devel)
-  if [[ "${CURRENT_NVIDIA_VARIANT}" == 580 ]]; then
-    build_packages+=(kernel-headers)
-  fi
-  dnf -y remove "${build_packages[@]}"
+  # Removing kernel-headers also removes glibc-devel and the core GCC package.
+  dnf -y remove akmod-nvidia akmods kernel-devel
   [[ "$(rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')" == "$kernel_version" ]]
   verify_modules
   if [[ "${CURRENT_NVIDIA_VARIANT}" == open ]]; then
@@ -64,16 +61,9 @@ cleanup_build_packages() {
   fi
 }
 
-main() {
-  if [[ "${CURRENT_NVIDIA_VARIANT}" == open && "$(uname -m)" == x86_64 ]]; then exit 0; fi
-  case "${CURRENT_NVIDIA_VARIANT}" in
-    580) repo=fedora-nvidia-580; expected_license=NVIDIA ;;
-    open) repo=fedora-nvidia; expected_license="Dual MIT/GPL" ;;
-    *) echo 'Invalid NVIDIA build variant' >&2; exit 1 ;;
-  esac
+build_akmod() {
   mkdir -p /var/tmp
   chmod 1777 /var/tmp
-  curl -fLsS --retry 5 -o "/etc/yum.repos.d/${repo}.repo" "https://negativo17.org/repos/${repo}.repo"
   install_kernel_headers
   cp /usr/sbin/akmodsbuild /usr/sbin/akmodsbuild.backup
   sed -i '/if \[\[ -w \/var \]\] ; then/,/fi/d' /usr/sbin/akmodsbuild
@@ -88,10 +78,41 @@ main() {
     install nvidia-driver nvidia-persistenced nvidia-driver-cuda
   if [[ "${CURRENT_NVIDIA_VARIANT}" == open ]]; then
     dnf -y --setopt=install_weak_deps=False --exclude="$kernel_guard" --enablerepo="$repo" install cuda cuda-devel
-    test -x /usr/bin/nvcc
   fi
   cleanup_build_packages
-  rm -f "/etc/yum.repos.d/${repo}.repo"
+}
+
+main() {
+  local phase=${1:-} repo expected_license cuda_release=fedora44
+  case "$phase" in
+    driver|workstation) ;;
+    *) echo "Unsupported NVIDIA build phase: $phase" >&2; exit 1 ;;
+  esac
+  case "${CURRENT_NVIDIA_VARIANT}:$(uname -m)" in
+    580:x86_64|580:aarch64) repo=fedora-nvidia-580; expected_license=NVIDIA ;;
+    open:aarch64) repo=fedora-nvidia; expected_license="Dual MIT/GPL" ;;
+    open:x86_64) repo="cuda-${cuda_release}-x86_64" ;;
+    *) echo 'Unsupported NVIDIA variant/architecture' >&2; exit 1 ;;
+  esac
+
+  # Negativo17 must be absent during intervening desktop transactions.
+  if [[ "$repo" == fedora-* ]]; then
+    curl -fLsS --retry 5 -o "/etc/yum.repos.d/${repo}.repo" "https://negativo17.org/repos/${repo}.repo"
+  fi
+  if [[ "$phase" == workstation ]]; then
+    dnf -y --setopt=install_weak_deps=False --enablerepo="$repo" \
+      install libnvidia-cfg libnvidia-fbc nvidia-libXNVCtrl nvidia-settings libva-nvidia-driver
+  elif [[ "$repo" == cuda-* ]]; then
+    curl -fLsS --retry 5 -o /etc/yum.repos.d/cuda.repo \
+      "https://developer.download.nvidia.com/compute/cuda/repos/${cuda_release}/x86_64/cuda-${cuda_release}.repo"
+    dnf config-manager setopt "${repo}.enabled=0"
+    dnf -y --setopt=install_weak_deps=False --enablerepo="$repo" \
+      install kmod-nvidia-open-dkms nvidia-open nvidia-driver nvidia-driver-cuda cuda-toolkit
+  else
+    build_akmod
+  fi
+  if [[ "$repo" == fedora-* ]]; then rm -f "/etc/yum.repos.d/${repo}.repo"; fi
+  if [[ "$phase" == driver ]]; then rpm -q gcc kernel-headers; fi
   ldconfig
 }
 

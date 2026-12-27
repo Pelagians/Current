@@ -107,9 +107,8 @@ GTK settings fallback.
 
 Alma 9 also adds `libva-utils` in `recipes/layers/alma9/workstation.yml` because EPEL 9 provides `vainfo` there while current EPEL 10 metadata does not. Keep the shared media section of `workstation-common.yml` limited to media runtime packages available across supported workstation lanes.
 
-Alma 9 NVIDIA workstations add `recipes/layers/alma9/nvidia-workstation.yml` for the EPEL `libva-nvidia-driver` VAAPI backend. That layer is deliberately not included by the Alma 9 NVIDIA server recipe.
-
-That keeps display/session and browser/media NVIDIA extras separate from the core lane plumbing in the shared NVIDIA layers.
+All NVIDIA workstations install `libva-nvidia-driver` with the display packages.
+Driver selection stays per device so mixed-GPU systems can use their integrated GPU.
 
 ## Display-manager ownership across rebases
 

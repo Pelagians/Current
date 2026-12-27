@@ -60,14 +60,12 @@ Source inspection on 2026-09-30 confirmed:
 - Brave's ARM repository provides `brave-origin`; existing workstation app
   policy remains the same.
 
-Alma 9 and Alma 10's native NVIDIA repositories provide `nvidia-open-kmod`
-and matching driver/userspace packages for aarch64. Alma 9 additionally verifies
-that `modinfo -k <image-kernel> nvidia` resolves an open module after the kABI
-package scripts and depmod. NVIDIA's CUDA repository uses `sbsa`, rather than
-`aarch64`, in RHEL ARM paths and repository IDs; the bootstrap maps them explicitly.
+Alma 9 and Alma 10 use their native NVIDIA repositories for `nvidia-open-kmod`,
+the matching userspace driver and CUDA. Both verify that `modinfo -k <image-kernel> nvidia`
+resolves an open module after the kABI package scripts and depmod.
 
 Fedora ARM open images use Negativo17's native Fedora repository. Its current
-615 akmod source is open-only, and it supplies matching driver, workstation and
+akmod source is open-only, and it supplies matching driver, workstation and
 CUDA (`cuda` / `cuda-devel`, including nvcc) packages. This is an explicit ARM
 source contract. Fedora x64 open images retain their existing NVIDIA repository
 contract. The Fedora 44 NVIDIA SBSA repository itself still lacks the complete
@@ -82,9 +80,9 @@ Koji build using the installed kernel's signer. Downloaded package identities
 must match, and DNF verifies signatures with `localpkg_gpgcheck=True`. Subsequent
 transactions exclude kernel replacement: akmods must not pull a newer matched
 pair and replace the base kernel. Module flavour, all five module files and
-vermagic are verified before and after build-package cleanup. Open images retain
-`kernel-headers`, which the CUDA compiler requires; the installed SDK packages
-and nvcc version are checked after cleanup too. A compile-only CUDA probe verifies
+vermagic are verified before and after build-package cleanup. Both variants keep
+GCC and `kernel-headers`. ARM open also checks the installed SDK packages
+and nvcc version after cleanup. A compile-only CUDA probe verifies
 the host compiler and headers without requiring a GPU or a separate cuda-gcc RPM.
 
 Alma 9 ARM COSMIC also needs `fprintd-pam`, which is absent from Alma 9's ARM
@@ -148,8 +146,7 @@ bluebuild build --platform linux/arm64 --no-sign recipes/images/server/fedora/se
 The architecture tests exercise the actual rebase shell with isolated curl,
 fzf, uname and sudo stubs, including rejection of mismatched image names and
 selection of all four Fedora ARM R580 references, plus matrix validation,
-role/architecture filtering and the CUDA repository bootstrap with isolated
-curl/dnf/uname stubs.
+role/architecture filtering and the Alma open module license check.
 The workstation helper's separate tests are architecture independent.
 
 Local results on 2026-09-30, using native BlueBuild 0.9.37 and Podman:
