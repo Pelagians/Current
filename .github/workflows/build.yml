@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "00 06 * * *"
   push:
+    branches: [stable]
+    tags: ["**"]
     paths-ignore:
       - "**.md"
   pull_request:
@@ -83,7 +85,6 @@ jobs:
       contents: read
       packages: write
     env:
-      CURRENT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       CURRENT_PR_NUMBER: ${{ github.event.number }}
       COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
       COSIGN_PASSWORD: ""

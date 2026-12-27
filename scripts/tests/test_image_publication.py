@@ -19,7 +19,7 @@ pub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pub)
 ENV = dict(GITHUB_SHA='a' * 40, GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='2',
            GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='stable', GITHUB_REF_TYPE='branch',
-           CURRENT_DEFAULT_BRANCH='stable', COSIGN_PRIVATE_KEY='fixture', CURRENT_PR_NUMBER='28')
+           COSIGN_PRIVATE_KEY='fixture', CURRENT_PR_NUMBER='28')
 
 
 class Publication(unittest.TestCase):
@@ -179,10 +179,14 @@ class Publication(unittest.TestCase):
                 pub.check_index(value, {'x86_64': digest}, ENV['GITHUB_SHA'])
 
     def test_pr_and_other_branches_cannot_publish_latest(self):
-        for changes, expected in (({'GITHUB_EVENT_NAME': 'pull_request'}, 'pr-28'),
-                                  ({'GITHUB_REF_NAME': 'codex/feature'}, 'br-codex_feature'),
-                                  ({'GITHUB_REF_TYPE': 'tag'}, 'sha-' + 'a' * 12)):
-            with patch.dict(os.environ, changes): self.assertEqual(pub.channel(), expected)
+        for changes, expected in (
+            ({'GITHUB_EVENT_NAME': 'pull_request'}, 'pr-28'),
+            ({'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'main'}, 'br-main'),
+            ({'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'codex/feature'}, 'br-codex_feature'),
+            ({'GITHUB_REF_TYPE': 'tag'}, 'sha-' + 'a' * 12),
+        ):
+            with patch.dict(os.environ, changes):
+                self.assertEqual(pub.channel(), expected)
         with patch.dict(os.environ, GITHUB_EVENT_NAME='pull_request'), patch.object(pub, 'run', self.fake_registry()), redirect_stdout(io.StringIO()):
             pub.publish(self.directory)
         targets = [tag for c in self.mutable_updates() for tag in self.tags(c)]
@@ -275,6 +279,9 @@ class Publication(unittest.TestCase):
             if name == 'Retry workstation image':
                 self.assertIn("if: ${{ steps.build.outcome == 'failure' }}", step)
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertIn('  push:\n    branches: [stable]\n', workflow)
+        self.assertIn('  pull_request:\n', workflow)
+        self.assertIn('  workflow_dispatch:\n', workflow)
         self.assertIn('needs: [x64-images, arm64-images]', workflow)
         self.assertIn('pattern: native-*', workflow)
         self.assertIn('COSIGN_PASSWORD: ""', workflow)

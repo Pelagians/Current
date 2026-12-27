@@ -54,8 +54,8 @@ TSV formats and native CPU filtering.
 
 The 32 recipes declare their supported OCI platforms. Each CI build restricts
 the recipe to one native platform. The publisher combines all 60 native outputs
-into verified, signed indexes and preserves ARM repository aliases. Branch-head
-and PR-merge candidates both build; branch-tag publishing remains enabled.
+into verified, signed indexes and preserves ARM repository aliases. PRs and
+pushes to `stable` build automatically. Other branches build on manual dispatch.
 
 See [publishing](image-publishing.md) for digest/signature and channel gates,
 [ARM lanes](arm-image-lanes.md) for package differences and qualification status,

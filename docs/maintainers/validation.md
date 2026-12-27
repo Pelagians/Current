@@ -59,8 +59,8 @@ Historical decision records and test fixtures are excluded from the active-sourc
 namespace check; active implementation and maintainer/user documentation remain
 checked. A historical spelling in a fixture must not make validation pass or fail.
 
-CI intentionally runs both branch-head and PR-merge candidates. Branch tags remain
-published; PR tags identify merge candidates. See [image publishing](image-publishing.md).
+CI builds PR merge candidates automatically. Builds of branches other than
+`stable` are manual. See [image publishing](image-publishing.md).
 
 ## Build-side contracts
 
