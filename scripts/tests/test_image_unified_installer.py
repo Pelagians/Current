@@ -89,6 +89,17 @@ class UnifiedISO(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(RuntimeError):
                 vm.cosmic_shutdown_summary(text)
 
+    def test_welcome_worker_failure_is_distinct_from_channel_close(self):
+        worker = dict(_BOOT_ID='a' * 32, _EXE='/usr/bin/cosmic-initial-setup')
+        for error in ('SCTK thread failed: Calloop', 'SCTK thread panicked during unwind'):
+            report = vm.cosmic_shutdown_summary(json.dumps(dict(worker, MESSAGE=list(error.encode()))))
+            self.assertFalse(report['passed'])
+            self.assertEqual(report['welcome_failures'][0]['message'], error)
+        closed = dict(worker, MESSAGE='SCTK failed to send Control::AboutToWait. Disconnected')
+        report = vm.cosmic_shutdown_summary(json.dumps(closed))
+        self.assertTrue(report['passed'])
+        self.assertEqual(report['welcome_disconnects'], 1)
+
     def test_accent_ocr_regions_exclude_headers_edges_grey_and_large_shapes(self):
         def pixel(x, y):
             if (x in (0, 399) or y in (0, 239) or

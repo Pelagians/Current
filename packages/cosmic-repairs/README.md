@@ -1,6 +1,6 @@
 # COSMIC native repair candidates
 
-These source patches address the three failures reproduced during PR #29's
+These source patches address failures reproduced during PR #29's
 disposable x86_64 UEFI qualification. Runtime acceptance is recorded in the
 [workstation qualification ledger](../../docs/maintainers/workstation-rebase-qualification.md).
 Build success alone does not establish their effect.
@@ -13,6 +13,17 @@ Build success alone does not establish their effect.
   900×650 maximum. Its content scrolls within the available height while native
   Back/Next/Finish remain outside the scroll area. No completion marker,
   fullscreen shortcut, resolution change or user preference reset is involved.
+- In [Alma 10 welcome run 52039050481](https://github.com/Pelagians/Current/actions/runs/52039050481),
+  Finish wrote the marker but the app then crashed in `wl_proxy_destroy` as the
+  main thread exited. The stack and disconnected SCTK sender match
+  [libcosmic issue 1490](https://github.com/pop-os/libcosmic/issues/1490).
+  The Alma 10 welcome RPM retains the vendored Iced worker handle, sends a
+  shutdown action to wake the event loop, and joins the worker before dropping
+  winit's owning display. Waiting for sender disconnection alone can hang
+  because windows also own sender clones. Late window destructors no longer
+  require a live receiver. Worker errors remain logged and panics propagate.
+  Verify fresh Finish, successful service exit, and no core in each guest,
+  then verify the marker persists through rollback.
 - Alma 9 and Alma 10's floating panel repaints its complete transparent surface instead of
   relying on preserved EGL buffer contents. Expanded panels retain damage
   tracking. This is a conservative candidate for the observed margin streaks,
@@ -26,8 +37,11 @@ Build success alone does not establish their effect.
 
 `sources.json` binds native source RPM checksums, upstream package versions and
 signed immutable parent images. The rebuild retains the vendor's dependencies,
-installation, licenses and test sections, applies one patch with native
-`%autosetup`, and adds `.current1` to the native release. Cargo uses the SRPM's
+installation, licenses and test sections. Native `%autosetup` applies one
+ordered diff per package. The release suffix is `.current1` except for
+Alma 10 welcome `.current2`, which combines the layout and worker patches.
+The worker patch updates precisely three previously pinned file hashes in
+Iced's Cargo checksum manifest. Cargo uses the SRPM's
 vendored dependencies with network access disabled. Source and repaired binary
 RPMs accompany build receipts. Build dependencies exist only in disposable
 containers; candidate payloads install only the repaired runtime RPMs.

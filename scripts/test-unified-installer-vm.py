@@ -273,7 +273,8 @@ def cosmic_shutdown_summary(text):
     boots = {event.get('_BOOT_ID') for event in events}
     if len(boots) != 1 or not re.fullmatch(r'[0-9a-f]{32}', next(iter(boots)) or ''):
         raise RuntimeError('COSMIC shutdown journal spans missing or inconsistent boots')
-    panics, cores, keyboard_errors, welcome_failures, disconnects = [], [], [], [], 0
+    panics, cores, keyboard_errors, welcome_failures = [], [], [], []
+    disconnects = welcome_disconnects = 0
     for event in events:
         message = event.get('MESSAGE', '')
         if isinstance(message, list):
@@ -288,6 +289,13 @@ def cosmic_shutdown_summary(text):
                 disconnects += 1
             if 'Cannot enable EI keyboard:' in message:
                 keyboard_errors.append(dict(timestamp=event.get('__REALTIME_TIMESTAMP'), message=message))
+        if event.get('_EXE') == '/usr/bin/cosmic-initial-setup':
+            # A closed UI channel can also accompany an orderly exit. Keep
+            # that signal separate from a worker error or failed service.
+            if 'SCTK failed to send Control::AboutToWait' in message:
+                welcome_disconnects += 1
+            if 'SCTK thread failed:' in message or 'SCTK thread panicked' in message:
+                welcome_failures.append(dict(timestamp=event.get('__REALTIME_TIMESTAMP'), message=message))
         # Finish can write its marker before Wayland teardown crashes.
         # The user manager reports failed exits even if no core is retained.
         if (event.get('SYSLOG_IDENTIFIER') == 'systemd'
@@ -299,7 +307,7 @@ def cosmic_shutdown_summary(text):
                               timestamp=event.get('__REALTIME_TIMESTAMP')))
     return dict(boot_id=next(iter(boots)), records=len(events), panics=panics, coredumps=cores,
                 keyboard_errors=keyboard_errors, wayland_dispatch_errors=disconnects,
-                welcome_failures=welcome_failures,
+                welcome_failures=welcome_failures, welcome_disconnects=welcome_disconnects,
                 passed=not panics and not cores and not keyboard_errors and not welcome_failures)
 
 

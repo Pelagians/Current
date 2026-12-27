@@ -51,7 +51,7 @@ class NativeRepairs(unittest.TestCase):
         with patch.object(installer, 'rpm', return_value='aarch64'), patch.object(installer.subprocess, 'run') as command:
             installer.install(Path('/absent'), 'alma9', Path('/unused'))
             command.assert_not_called()
-        for mutation in ('none', 'bytes', 'native-version', 'rpm-metadata', 'install-failure'):
+        for mutation in ('none', 'bytes', 'native-version', 'rpm-metadata', 'install-failure', 'stale-repair'):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 artifacts = root / 'artifacts'
@@ -70,6 +70,8 @@ class NativeRepairs(unittest.TestCase):
                         return name + ' 1.12.0-1.el10.current' + suffix + ' x86_64'
                     if mutation == 'native-version':
                         return '1.13.0-1.el10'
+                    if mutation == 'stale-repair' and args[-1] == 'cosmic-initial-setup':
+                        return '1.12.0-1.el10.current1'
                     suffix = '.current2' if args[-1] == 'cosmic-initial-setup' else '.current1'
                     return '1.12.0-1.el10' + (suffix if installed else '')
                 def run(*args, **kwargs):
@@ -88,7 +90,9 @@ class NativeRepairs(unittest.TestCase):
                         with self.assertRaises((ValueError, installer.subprocess.CalledProcessError)):
                             installer.install(root, 'alma10', root / 'installed-receipts')
                         self.assertFalse((root / 'installed-receipts').exists())
-                        if mutation != 'install-failure':
+                        if mutation == 'stale-repair':
+                            command.assert_called_once()
+                        elif mutation != 'install-failure':
                             command.assert_not_called()
 
     def test_installer_distribution_identity(self):
@@ -122,6 +126,14 @@ class NativeRepairs(unittest.TestCase):
                 responses = [json.dumps(previous), json.dumps(artifacts), blob(json.dumps(old_catalogue).encode()), blob(old_patch)]
                 with patch.object(build.subprocess, 'check_output', side_effect=responses):
                     self.assertFalse(any(row['seed_run'] for row in build.matrix('123')['include']))
+            # Same SRPM and layout patch, different worker patch. Reject the
+            # previous binary even when its receipt still names this catalogue.
+            artifacts['artifacts'][0]['name'] = 'cosmic-repair-alma10-cosmic-initial-setup'
+            layout = (build.INPUTS / 'patches/setup-bounded-window.patch').read_bytes()
+            responses = [json.dumps(previous), json.dumps(artifacts), blob(catalogue),
+                         blob(layout), blob(b'different worker repair')]
+            with patch.object(build.subprocess, 'check_output', side_effect=responses):
+                self.assertFalse(any(row['seed_run'] for row in build.matrix('123')['include']))
             for changed in (dict(previous, status='in_progress'), dict(previous, head_branch='other'),
                             dict(previous, path='unrelated.yml'), dict(previous, event='pull_request'),
                             dict(previous, head_repository=dict(full_name='Other/Repository'))):
@@ -151,6 +163,24 @@ class NativeRepairs(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
                     build.patch_spec(invalid, '1.el10.current1')
+
+    def test_welcome_worker_repair_binds_the_vendored_source_and_its_checksums(self):
+        catalogue = json.loads((build.INPUTS / 'sources.json').read_text())
+        source = catalogue['alma10']['packages']['cosmic-initial-setup']
+        self.assertEqual(build.repaired_version(source), '1.12.0-1.el10.current2')
+        self.assertEqual(list(build.patch_names(source)),
+                         ['setup-bounded-window.patch', 'setup-wayland-teardown.patch'])
+        for distro in ('alma9', 'fedora'):
+            self.assertEqual(list(build.patch_names(catalogue[distro]['packages']['cosmic-initial-setup'])),
+                             ['setup-bounded-window.patch'])
+        spec = ('Release: %autorelease\nSource2: vendor.toml\n%prep\n'
+                '%autosetup -n %{crate} -p1 -a1\n%cargo_prep -N\n%build\n%check\n%cargo_test\n')
+        result = build.patch_spec(spec, '1.el10.current2', wayland=True)
+        self.assertIn('%autosetup -n %{crate} -p1 -a1\n'
+                      'sed -i -f current-iced-checksums.sed vendor/iced_winit/.cargo-checksum.json\n'
+                      '%cargo_prep -N', result)
+        with self.assertRaises(ValueError):
+            build.patch_spec(spec.replace(' -a1', ''), '1.el10.current2', wayland=True)
 
     def artifacts(self, directory):
         configuration = json.loads((build.INPUTS / 'sources.json').read_text())['alma10']
