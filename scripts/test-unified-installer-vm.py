@@ -994,7 +994,9 @@ def run(args):
             # preferences to make shutdown quieter.
             from PIL import Image
             actions = []
-            entry = {'stage': stage, 'actions': actions, 'completed': False}
+            previous = report.get('cosmic_onboarding', [])
+            entry = {'stage': stage, 'actions': actions, 'completed': False,
+                     'first_session': not previous}
             report.setdefault('cosmic_onboarding', []).append(entry)
             timezone_searched = False
             timezone_authenticated = False
@@ -1004,9 +1006,13 @@ def run(args):
                     command("(for attempt in $(seq 1 20); do if ! pgrep -u $(id -u) -f '^(/usr/bin/)?cosmic-initial-setup($| )' >/dev/null; then exit 0; fi; sleep 1; done; exit 1)")
                     if timezone_searched:
                         command('test "$(timedatectl show -p Timezone --value)" = Africa/Dakar')
+                    entry['retained'] = not actions
+                    if entry['first_session'] and not actions:
+                        raise RuntimeError('COSMIC completion marker predates first-run interaction in a fresh VM')
                     entry['completed'] = True
                     (evidence / (stage + '-first-run-journal.log')).write_text(command('sudo journalctl -b _UID=$(id -u) --no-pager -n 1000; timedatectl status'))
-                    record(stage + ': COSMIC first-run completion marker and process exit passed after real UI interaction')
+                    record(stage + (': COSMIC first-run completed through the UI' if actions
+                                    else ': COSMIC retained the completed first-run marker'))
                     return
                 name = stage + '-first-run-' + str(attempt)
                 vm.screenshot(name)
@@ -1173,6 +1179,15 @@ def run(args):
                     field = sddm_password_field(screen, width, height)
                     if field:
                         vm.qmp.click(*field, width, height)
+                        time.sleep(1)
+                        break
+                    time.sleep(5)
+                    continue
+                if desktop == 'cosmic':
+                    width, height = Image.open(path).size
+                    field = visible_control(screen, width, height, labels=('password', 'password:'), minimum_y=0)
+                    if field:
+                        vm.qmp.click(*field[1:], width, height)
                         time.sleep(1)
                         break
                     time.sleep(5)
