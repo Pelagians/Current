@@ -347,6 +347,13 @@ def bootc_document(output):
     return document
 
 
+def policy_boot_state(document):
+    state = document['status']
+    if state.get('staged') or state.get('rollbackQueued') or document['spec'].get('bootOrder') == 'rollback':
+        raise RuntimeError('Pending deployment change during Secure Boot policy check')
+    return boot_identity(state['booted']['image'])
+
+
 def boot_identity(slot):
     """Both the selected repository and the native content must survive a reboot."""
     reference = slot.get('image', {}).get('image')
@@ -1150,8 +1157,11 @@ def run(args):
                 return
             if stage == 'bootstrap':
                 put_guest('~/.local/bin/current-vm-policy', Path('scripts/installer_vm_policy.py').read_text())
+            before = policy_boot_state(bootc_document(command('sudo bootc status --json')))
             proof = command(f'sudo python3 ~/.local/bin/current-vm-policy {stage} {arch}', timeout=300)
             (evidence / (stage + '-secure-boot-policy.log')).write_text(proof)
+            if policy_boot_state(bootc_document(command('sudo bootc status --json'))) != before:
+                raise RuntimeError('Booted deployment changed during Secure Boot policy check')
             report.setdefault('secure_boot_policy', []).append(stage)
 
         def graphical_diagnostics(stage):

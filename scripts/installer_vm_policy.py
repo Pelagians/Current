@@ -4,22 +4,19 @@ import subprocess
 import sys
 
 
-def status():
-    doc = json.loads(subprocess.check_output(['bootc', 'status', '--json']))
-    assert not doc['status'].get('staged') and not doc['status'].get('rollbackQueued')
-    assert doc['spec'].get('bootOrder') != 'rollback'
-    return doc['status']['booted']['image']
+def plan_for(*options):
+    result = subprocess.run(['current', 'setup', 'plan', *options], check=True, capture_output=True, text=True)
+    return json.loads(result.stdout)
 
 
 def check(stage, arch):
-    before = status()
-    plan = json.loads(subprocess.check_output(['current', 'setup', 'plan']))
+    plan = plan_for()
     assert plan['hardware']['secure_boot'] == 'enabled'
     assert plan['hardware']['efi_vendor'] == 'fedora'
     assert plan['hardware']['architecture'] == arch
     assert [row['image'] for row in plan['candidates']] == ['fedora-server']
     for distro in ('alma9', 'alma10'):
-        plan = json.loads(subprocess.check_output(['current', 'setup', 'plan', '--distribution', distro]))
+        plan = plan_for('--distribution', distro)
         assert not plan['candidates'] and plan['recommended'] is None
         assert any('Secure Boot' in reason for reason in plan['blocked'])
         print(distro, plan['blocked'])
@@ -30,7 +27,6 @@ def check(stage, arch):
             print(result.returncode, result.stderr)
             assert result.returncode == 1 and 'Secure Boot' in result.stderr
             assert 'REBASE_RESOLVED=' not in result.stdout
-    assert status() == before
 
 
 if __name__ == '__main__':

@@ -28,13 +28,12 @@ policy_spec.loader.exec_module(policy)
 
 class UnifiedISO(unittest.TestCase):
     def test_secure_boot_guest_rejects_unrelated_failures_and_pending_changes(self):
-        status = dict(spec={}, status=dict(booted=dict(image='source')))
         plan = dict(hardware=dict(secure_boot='enabled', efi_vendor='fedora', architecture='aarch64'),
                     candidates=[dict(image='fedora-server')])
         blocked = dict(candidates=[], recommended=None, blocked=['Secure Boot'])
-        with patch.object(subprocess, 'check_output') as output, patch.object(subprocess, 'run') as run:
-            def guest(stage, after=status):
-                output.side_effect = map(json.dumps, [status, plan, blocked, blocked, after])
+        with patch.object(installer_vm_policy, 'plan_for') as output, patch.object(subprocess, 'run') as run:
+            def guest(stage):
+                output.side_effect = [plan, blocked, blocked]
                 installer_vm_policy.check(stage, 'aarch64')
 
             guest('bootstrap')
@@ -45,8 +44,14 @@ class UnifiedISO(unittest.TestCase):
             run.return_value.stderr = 'Finish setup first'
             with self.assertRaises(AssertionError):
                 guest('destination')
-            with self.assertRaises(AssertionError):
-                guest('bootstrap', dict(status=dict(staged=True)))
+
+        slot = dict(image={'image': 'source'}, imageDigest='sha256:' + 'a'*64)
+        status = dict(booted=dict(image=slot))
+        self.assertEqual(vm.policy_boot_state(dict(status=status, spec={})), vm.boot_identity(slot))
+        for state, spec in ((dict(status, staged=True), {}), (dict(status, rollbackQueued=True), {}),
+                            (status, dict(bootOrder='rollback'))):
+            with self.assertRaises(RuntimeError):
+                vm.policy_boot_state(dict(status=state, spec=spec))
 
     def test_grub_menu_includes_narrow_ovmf_but_excludes_boot_progress(self):
         self.assertTrue(vm.current_grub_menu('GRUB version 2.12\n *Install Current (experimental)'))
