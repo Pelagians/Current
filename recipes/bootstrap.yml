@@ -3,7 +3,7 @@
 name: current-bootstrap
 description: Minimal experimental Current first-boot installer payload.
 base-image: quay.io/fedora/fedora-bootc
-image-version: 44@sha256:1f16571ce367d1b7b640b020328543687516589d9654cc38d67223f77f0d8e64
+image-version: 44@sha256:d6a3a35f951dd507888bb4d52c3f131f585b42b0f9b493cdbfd65c9c64101cb8
 platforms:
   - linux/amd64
   - linux/arm64
