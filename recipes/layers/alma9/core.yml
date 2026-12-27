@@ -1,5 +1,10 @@
 ---
 modules:
+  - type: files
+    files:
+      - source: alma9/runtime
+        destination: /
+
   - type: containerfile
     snippets:
       - RUN ln -s /usr/bin/dnf /usr/bin/dnf4 || true

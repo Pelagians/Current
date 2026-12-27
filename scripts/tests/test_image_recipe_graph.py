@@ -10,6 +10,15 @@ import image_matrix as matrix
 
 
 class RecipeGraph(unittest.TestCase):
+    def test_el9_policy_directory_relabel_is_nonrecursive_and_destination_owned(self):
+        conf = matrix.ROOT / 'files/alma9/runtime/usr/lib/tmpfiles.d/current-selinux-targeted.conf'
+        entries = [line for line in conf.read_text().splitlines() if line and not line.startswith('#')]
+        self.assertEqual(entries, ['z /etc/selinux/targeted - - - -'])
+        layer = matrix.ROOT / 'recipes/layers/alma9/core.yml'
+        self.assertIn('source: alma9/runtime', layer.read_text())
+        for recipe in (matrix.ROOT / 'recipes/images').rglob('*.yml'):
+            self.assertEqual(layer in matrix.recipe_graph(recipe), 'alma9' in recipe.parts, recipe)
+
     def test_kde_theme_is_a_vendor_default_with_a_checked_native_wallpaper(self):
         defaults = matrix.ROOT / 'files/kde/shared/usr/lib/sddm/sddm.conf.d/zz-current-theme.conf'
         self.assertIn('[Theme]\nCurrent=breeze\n', defaults.read_text())
