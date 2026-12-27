@@ -159,7 +159,8 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
             continue
         notes = list(warnings)
         if row['platform'] != 'fedora':
-            notes.append('Cross-distribution switch: bootloader, SELinux, network and retained /etc need VM qualification.')
+            notes.append('Check bootloader, SELinux, network and retained /etc after the switch. '
+                         'Service EFI updates from the original bootloader vendor.')
         if arch == 'aarch64' and row['platform'].startswith('alma'):
             notes.append('Alma ARM uses supplemental package sources; see arm-image-lanes.md.')
         if driver == 'standard' and any(g['vendor'].lower() == '10de' for g in hardware['gpus']):

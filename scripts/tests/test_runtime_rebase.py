@@ -53,7 +53,7 @@ class Rebase(unittest.TestCase):
         if args[:3] == ['skopeo', 'inspect', '--override-arch']:
             self.assertEqual(args[-1], 'docker://' + PIN)
             return json.dumps({'Architecture': 'amd64', 'Os': 'linux', 'Digest': DIGEST,
-                               'Labels': {'containers.bootc': '1', 'io.current.setup-api': '1',
+                               'Labels': {'containers.bootc': '1', 'io.current.setup-api': '2',
                                           'org.opencontainers.image.revision': REVISION}})
         self.assertEqual(args[:4], ['bootc', 'switch', '--enforce-container-sigpolicy', '--retain'])
         self.assertEqual(args[-1], PIN)
@@ -179,7 +179,7 @@ raise SystemExit(main())''')
         install('skopeo', f'''#!/bin/sh
 case "$2" in
   --raw) echo '{{"manifests":[{{"platform":{{"os":"linux","architecture":"amd64"}},"digest":"{DIGEST}"}}]}}' ;;
-  --override-arch) echo '{{"Architecture":"amd64","Os":"linux","Digest":"{DIGEST}","Labels":{{"containers.bootc":"1","io.current.setup-api":"1","org.opencontainers.image.revision":"{REVISION}"}}}}' ;;
+  --override-arch) echo '{{"Architecture":"amd64","Os":"linux","Digest":"{DIGEST}","Labels":{{"containers.bootc":"1","io.current.setup-api":"2","org.opencontainers.image.revision":"{REVISION}"}}}}' ;;
   *) exit 1 ;;
 esac
 ''')

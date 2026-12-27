@@ -16,5 +16,5 @@ modules:
         destination: /usr/bin/current
   - type: containerfile
     snippets:
-      - LABEL io.current.setup-api="1"
+      - LABEL io.current.setup-api="2"
       - COPY cosign.pub /usr/share/current/cosign.pub

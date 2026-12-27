@@ -893,7 +893,7 @@ def run(args):
             probes = [
                 'rpm -q bootupd shim-x64 grub2-efi-x64; sudo efibootmgr -v; sudo bootupctl status',
                 'systemctl cat bootloader-update.service; sudo journalctl -b -u bootloader-update.service --no-pager',
-                'sudo find /boot/efi/EFI /usr/lib/bootupd/updates/EFI -type f -exec sha256sum {} +; sudo cat /boot/bootupd-state.json',
+                'sudo find /boot/efi/EFI /usr/lib/bootupd/updates/EFI /usr/lib/efi -type f -exec sha256sum {} +; sudo cat /boot/bootupd-state.json',
                 'rpm -q systemd systemd-pam pam dracut ostree bootc; uname -r',
                 'rpm -q glibc-minimal-langpack glibc-langpack-en glibc-all-langpacks; cat /etc/locale.conf; localectl status; locale -a | head -15',
                 'systemctl --failed --no-pager; systemctl --user --failed --no-pager',

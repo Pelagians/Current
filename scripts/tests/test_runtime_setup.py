@@ -186,9 +186,11 @@ class FakeCommands:
                     entries[0]['digest'] = 42
                 return json.dumps({'manifests': entries})
             metadata = {'Architecture': 'amd64', 'Os': 'linux', 'Digest': DIGEST,
-                        'Labels': {'containers.bootc': '1', 'io.current.setup-api': '1', 'org.opencontainers.image.revision': 'c' * 40}}
+                        'Labels': {'containers.bootc': '1', 'io.current.setup-api': '2', 'org.opencontainers.image.revision': 'c' * 40}}
             if self.bad == 'non-object':
                 return json.dumps([])
+            if self.bad == 'unguarded-efi':
+                metadata['Labels']['io.current.setup-api'] = '1'
             if self.bad == 'numeric-revision':
                 metadata['Labels']['org.opencontainers.image.revision'] = 42
             if self.bad in metadata:
@@ -255,7 +257,7 @@ class Transactions(unittest.TestCase):
         self.assertIsNotNone(self.store.load()['source'])
 
     def test_metadata_failures_never_switch(self):
-        for bad in ('missing', 'duplicate', 'descriptor', 'numeric-digest', 'non-object', 'numeric-revision',
+        for bad in ('missing', 'duplicate', 'descriptor', 'numeric-digest', 'non-object', 'numeric-revision', 'unguarded-efi',
                     'Architecture', 'Os', 'Digest', 'Labels'):
             with self.subTest(bad=bad):
                 self.run.bad = bad

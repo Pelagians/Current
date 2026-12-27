@@ -40,6 +40,32 @@ interactive installation still need testing. The greeter logins
 use keyboard/pointer input and the installed display manager. Secure Boot is
 off. Retained COSMIC onboarding state is reported separately from first use.
 
+### Firmware ownership across distribution changes
+
+Discard API 1 test media and destinations. [Direct Alma 9 installation](https://github.com/Pelagians/Current/actions/runs/52033460975)
+completed the switch, enforcing login and first-boot acceptance. After a clean
+XFS unmount, OVMF reported `EFI/fedora/shimx64.efi: Not Found` on the next
+boot and returned to the DVD. Dropping the DVD would only hide that failure.
+[bootupd 0.2.35](https://github.com/coreos/bootupd/blob/v0.2.35/src/efi.rs#L514-L567)
+diffs managed EFI files against the new payload. Its [removal step](https://github.com/coreos/bootupd/blob/v0.2.35/src/filetree.rs#L433-L455)
+can retire another vendor's loaders. Updating the firmware entry is part of
+installation, separate from this update path.
+
+All API 2 images add a vendor `ExecCondition` to `bootloader-update.service`.
+Compare the architecture-specific shim and GRUB pair in the installed
+`/boot/bootupd-state.json` inventory with the versioned or legacy image
+assets. Other vendors on a shared ESP do not establish ownership. A mismatch
+or missing proof defers automatic updates and logs why. No EFI files or
+firmware entries are copied or rewritten by the condition. BIOS is unchanged.
+
+**Security maintenance is still required.** Check `sudo bootupctl status`
+and `journalctl -b -u bootloader-update.service`. Apply outstanding bootloader
+updates promptly from a maintained deployment matching the original vendor.
+Do not force a foreign `bootupctl update`. If a previous test image has
+already lost the firmware entry's loader, use trusted vendor rescue media
+to restore the original signed boot chain before trying a rollback. The
+guard prevents new changes and cannot restore missing files.
+
 ### Fedora 44 live boot regression
 
 Quay withdrew the original Fedora 44 index. The replacement 44.20261226.0
@@ -175,8 +201,9 @@ No RPM download or extraction is required at setup time.
 
 All recommendations report inventory-only build status and false boot/driver
 qualification. Registry resolution verifies a single native child, architecture,
-Linux OS, digest, bootc/revision labels and `io.current.setup-api=1`. The latter
-ensures the destination includes the reconciler. A candidate needs independent
+Linux OS, digest, bootc/revision labels and `io.current.setup-api=2`. API 2
+requires both the reconciler and the EFI vendor check. Reject older images,
+even if their signatures are valid. A candidate needs independent
 build, boot and driver evidence before those claims can change. No qualification
 flag is inferred from a signed artifact.
 

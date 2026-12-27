@@ -196,10 +196,10 @@ def resolve(candidate, run=command):
     labels = metadata['Labels']
     if (metadata.get('Architecture') != arch or metadata.get('Os') != 'linux'
             or metadata.get('Digest') != digest or labels.get('containers.bootc') != '1'
-            or labels.get('io.current.setup-api') != '1'
+            or labels.get('io.current.setup-api') != '2'
             or not isinstance(labels.get('org.opencontainers.image.revision'), str)
             or not re.fullmatch(r'[0-9a-f]{40}', labels['org.opencontainers.image.revision'])):
-        raise SetupError('Destination architecture, digest, bootc, setup-api or revision metadata is invalid; use images built with the setup reconciler')
+        raise SetupError('Destination architecture, digest, bootc, setup-api or revision metadata is invalid; require Current setup API 2 with EFI rebase protection')
     return target, digest, labels['org.opencontainers.image.revision']
 
 

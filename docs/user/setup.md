@@ -5,7 +5,11 @@ bootstrap through graphical Anaconda; it does not install a full desktop at that
 stage. Existing image-specific installers remain available. See the
 [build architecture and test limits](../maintainers/unified-installer.md).
 
-Use disposable test disks. Keep the default XFS layout. Current disables
+Discard older API 1 media. An Alma 9 test image removed the Fedora EFI
+loader needed on the next boot. Use only API 2 candidates on disposable
+test disks. Automatic EFI updates are deferred on a different bootloader
+vendor. Check [how to maintain or recover the bootloader](../maintainers/unified-installer.md#firmware-ownership-across-distribution-changes).
+Keep the default XFS layout. Current disables
 parent pointers and atomic extent exchange so AlmaLinux 9 can mount the
 filesystem and inspect it with its repair tools. Older draft ISOs with those
 features enabled are unsuitable for AlmaLinux 9. Separate home partitions,
