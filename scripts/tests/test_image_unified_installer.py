@@ -648,6 +648,52 @@ fi''',
 
 
 class NativeEFI(unittest.TestCase):
+    firmware = ('BootCurrent: 000A\r\nBootOrder: 000A,0001\r\n'
+                'Boot0001* UEFI Misc Device\r\n'
+                'Boot000A* Fedora\tHD(1,GPT,uuid,0x800,0x12c000)/\\EFI\\fedora\\shimx64.efi')
+    package = 'bootupd-0.3.2-1.fc44.current1.x86_64'
+    status = ('Running as unit: bootupd.service\r\n'
+              '{"components":{"EFI":{"installed":{"version":"grub2 1:2.12-84.fc45,shim 16.1-7"}}}}')
+
+    def check_bootloader(self, firmware=firmware, before='', after='', status=status, rc=0):
+        def response(text, code=0):
+            return '\x1b]3008;start=example\x1b\\' + text + f'\r\nPROBE_RC={code}\r\n'
+        probe = Mock(side_effect=[response(self.package), response(firmware), response(before),
+                                  response(status, rc), response(after)])
+        result = vm.bootloader_summary(probe)
+        units = call('systemctl list-units --failed --no-pager --no-legend --plain bootloader-update.service bootupd.service')
+        self.assertEqual(probe.call_args_list, [call('rpm -q bootupd'), call('sudo efibootmgr -v'),
+                                                units, call('sudo bootupctl status --json'), units])
+        return result
+
+    def test_active_shim_and_native_status_survive_both_efibootmgr_formats(self):
+        for firmware in (self.firmware, self.firmware.replace('/\\EFI', '/File(\\EFI') + ')'):
+            result = self.check_bootloader(firmware)
+            self.assertEqual(result['package'], self.package)
+            self.assertEqual(result['boot_current'], '000A')
+            self.assertEqual(result['installed'], 'grub2 1:2.12-84.fc45,shim 16.1-7')
+            vm.require_bootloader_health({'bootstrap': result})
+
+    def test_removable_fallback_or_lost_firmware_entry_cannot_qualify(self):
+        for firmware in (self.firmware.replace('Current: 000A', 'Current: 0001'),
+                         self.firmware.replace('Order: 000A,', 'Order: '),
+                         self.firmware.replace('000A*', '000A '),
+                         self.firmware.replace('fedora', 'almalinux'),
+                         self.firmware.replace('shimx64.efi', 'shimx64.efi.old')):
+            with self.subTest(firmware=firmware), self.assertRaisesRegex(RuntimeError, 'active UEFI'):
+                self.check_bootloader(firmware)
+
+    def test_return_to_older_reader_and_failed_units_are_release_blocking(self):
+        for error in (dict(before='bootupd.service loaded failed failed'),
+                      dict(after='bootloader-update.service loaded failed failed'),
+                      dict(status='error: Loading saved state: missing field rpm_evr', rc=1),
+                      dict(rc=1), dict(status='{}'), dict(status='{"components": ["EFI"]}')):
+            with self.subTest(error=error):
+                result = self.check_bootloader(**error)
+                self.assertFalse(result['passed'])
+                with self.assertRaisesRegex(RuntimeError, 'rebase-rollback'):
+                    vm.require_bootloader_health({'rebase-rollback': result, 'recovery-bootstrap': self.check_bootloader()})
+
     def test_fedora_assets_for_each_architecture_and_missing_asset(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

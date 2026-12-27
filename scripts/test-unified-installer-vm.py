@@ -169,6 +169,57 @@ def terminal_text(output):
     return re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output)
 
 
+def bootloader_summary(probe):
+    """Require a readable managed EFI deployment, including on older readers."""
+    failures = []
+
+    def checked(cmd):
+        lines = terminal_text(probe(cmd)).strip().splitlines()
+        if not lines or lines.pop() != 'PROBE_RC=0':
+            failures.append(cmd)
+        return '\n'.join(lines).strip()
+
+    package = checked('rpm -q bootupd')
+    firmware = checked('sudo efibootmgr -v')
+    # OVMF can silently use the removable-media fallback. Both efibootmgr
+    # renderings (File(\EFI\...) and \EFI\...) must identify the active shim.
+    current = re.findall(r'^BootCurrent: ([0-9A-F]{4})$', firmware, re.I | re.M)
+    order = re.findall(r'^BootOrder: ([0-9A-F,]+)$', firmware, re.I | re.M)
+    if (len(current) != 1 or len(order) != 1 or current[0].upper() not in order[0].upper().split(',')
+            or not re.search(rf'^Boot{current[0]}\* .+/(?:File\()?\\EFI\\fedora\\shimx64\.efi\)?$',
+                             firmware, re.I | re.M)):
+        raise RuntimeError('The installed Fedora shim is not the active UEFI boot entry')
+
+    # bootupctl resets its transient unit's failure before starting a probe.
+    # Capture both sides. A vendor condition skip is healthy on Alma.
+    failed_units = ('systemctl list-units --failed --no-pager --no-legend --plain '
+                    'bootloader-update.service bootupd.service')
+    if checked(failed_units):
+        failures.append('failed bootloader unit before status')
+    status = checked('sudo bootupctl status --json')
+    if checked(failed_units):
+        failures.append('failed bootloader unit after status')
+    try:
+        # systemd-run prints a unit announcement before the JSON.
+        document, _ = json.JSONDecoder().raw_decode(status[status.index('{'):])
+        version = document['components']['EFI']['installed']['version']
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        version = None
+        failures.append('no installed EFI version from bootupctl')
+    return dict(package=package, boot_current=current[0], installed=version,
+                failures=failures, passed=not failures)
+
+
+def require_bootloader_health(receipts):
+    # Collect every rollback diagnostic even when a newer writer breaks an
+    # older status reader. No installed-system scenario may pass in that case.
+    failed = [stage for stage, result in receipts.items() if not result['passed']]
+    if not receipts or failed:
+        raise RuntimeError('UEFI bootloader servicing failed. Inspect diagnostics for ' + ', '.join(failed))
+
+
 def journal_verification(output, allow_older_reader=False):
     """Defer only unsupported archives; rollback must verify those exact files."""
     output = '\n'.join(terminal_text(output).splitlines())
@@ -911,14 +962,15 @@ def run(args):
         checkpoints = []
         deferred_journals = set()
         report['journal_verification'] = {}
+        report['bootloader'] = {}
 
         def diagnostics(stage, distribution=None, verify_deferred=False):
             # Keep optional/version-dependent probes nonfatal, but retain each
             # status. Session execution and cross-boot marker retention below
             # are assertions, not an interpretation of warning text.
             probes = [
-                'rpm -q bootupd shim-x64 grub2-efi-x64; sudo efibootmgr -v; sudo bootupctl status',
-                'systemctl cat bootloader-update.service; sudo journalctl -b -u bootloader-update.service --no-pager',
+                'rpm -q shim-x64 grub2-efi-x64',
+                'systemctl cat bootloader-update.service; sudo journalctl -b -u bootloader-update.service -u bootupd.service --no-pager',
                 'sudo find /boot/efi/EFI /usr/lib/bootupd/updates/EFI /usr/lib/efi -type f -exec sha256sum {} +; sudo cat /boot/bootupd-state.json',
                 'rpm -q systemd systemd-pam pam dracut ostree bootc; uname -r',
                 'rpm -q glibc-minimal-langpack glibc-langpack-en glibc-all-langpacks; cat /etc/locale.conf; localectl status; locale -a | head -15',
@@ -951,11 +1003,15 @@ def run(args):
                     'sudo journalctl -b -u current-workstation-dm-apply.service -u gdm.service -u cosmic-greeter.service -u cosmic-greeter-daemon.service -u sddm.service --no-pager',
                 ]
             with (evidence / (stage + '-diagnostics.log')).open('w') as output:
-                for probe in probes:
-                    output.write('$ ' + probe + '\n')
-                    output.write(command('(' + probe + "); rc=$?; printf '\\nPROBE_RC=%s\\n' \"$rc\"; true", timeout=180))
-                # Anaconda installs a Fedora EFI boot entry. A fallback to the
-                # removable media loader would conceal a broken rollback path.
+                def probe(cmd):
+                    output.write('$ ' + cmd + '\n')
+                    result = command('(' + cmd + "); rc=$?; printf '\\nPROBE_RC=%s\\n' \"$rc\"; true", timeout=180)
+                    output.write(result)
+                    return result
+
+                for cmd in probes:
+                    probe(cmd)
+                report['bootloader'][stage] = bootloader_summary(probe)
                 command('sudo test -s /boot/efi/EFI/fedora/shimx64.efi && sudo test -s /boot/efi/EFI/fedora/grubx64.efi')
                 if args.expect_locale:
                     program = ('import locale, shlex\nfrom pathlib import Path\n'
@@ -1365,6 +1421,7 @@ def run(args):
             if not report['shutdown']['passed']:
                 raise RuntimeError('Bootstrap shutdown teardown failed qualification')
             record('Bootstrap reboot passed shutdown, journal, authenticated setup resume and retained network checks; no destination was staged')
+            require_bootloader_health(report['bootloader'])
             report['status'] = 'passed-bootstrap-reboot'
             return
         bootstrap_image = booted('bootstrap')
@@ -1491,6 +1548,7 @@ def run(args):
             report['shutdown'] = shutdown_summary(serial, 5)
             if not report['shutdown']['passed']:
                 raise RuntimeError('Rebase flow failed shutdown teardown qualification')
+            require_bootloader_health(report['bootloader'])
             report['status'] = 'passed-' + args.scenario
             record('All rebase shutdowns passed; original bootstrap verified every deferred journal archive after rollback')
             return
@@ -1520,6 +1578,7 @@ def run(args):
         if not report['shutdown']['passed']:
             raise RuntimeError('Server flow completed, but installed-OS shutdown teardown failed qualification; inspect serial and dracut history')
         record('Every installed-OS reboot returned to the shutdown initramfs without final device teardown failure')
+        require_bootloader_health(report['bootloader'])
         report['status'] = 'passed-server-flow'
     except BaseException as error:
         report['status'] = 'interrupted' if isinstance(error, KeyboardInterrupt) else 'failed'
