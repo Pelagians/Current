@@ -6,30 +6,17 @@ on:
       architecture:
         required: true
         type: string
+      images:
+        required: true
+        type: string
       runner:
         required: true
         type: string
 
 jobs:
-  define-image-matrix:
-    name: Define image matrix
-    runs-on: ${{ inputs.runner }}
-    outputs:
-      images: ${{ steps.render.outputs.images }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: render
-        name: Render supported images
-        run: |
-          set -euo pipefail
-          images="$(python3 scripts/render-image-matrix.py gha --architecture '${{ inputs.architecture }}')"
-          printf 'images=%s\n' "$images" >> "$GITHUB_OUTPUT"
-
   native-images:
     name: ${{ matrix.role }} Images (${{ matrix.name }})
-    if: ${{ needs.define-image-matrix.result == 'success' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    needs:
-      - define-image-matrix
+    if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ${{ inputs.runner }}
     permissions:
       contents: read
@@ -38,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.define-image-matrix.outputs.images) }}
+        include: ${{ fromJSON(inputs.images) }}
     steps:
       - uses: actions/checkout@v7
       - id: prepare

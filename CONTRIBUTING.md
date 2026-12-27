@@ -44,10 +44,4 @@ bash ./scripts/validate-runtime-artifacts.sh
 bash ./scripts/validate-image-matrix.sh
 ```
 
-If you touch Alma 9 NVIDIA legacy logic and have the tooling available:
-
-```bash
-python3 ./scripts/verify_alma9_nvidia_580.py
-```
-
 More detail lives in [docs/maintainers/validation.md](docs/maintainers/validation.md).

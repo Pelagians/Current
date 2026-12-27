@@ -92,11 +92,4 @@ if grep -Fq -- 'recipe: /images/' "$workflow_file"; then
   exit 1
 fi
 
-# Each caller selects its native runner before rendering the image matrix.
-for snippet in 'x64-images:' 'arm64-images:' 'architecture: x86_64' 'architecture: aarch64' 'runner: ubuntu-latest' 'runner: ubuntu-24.04-arm'; do
-  grep -Fq "$snippet" .github/workflows/build.yml || { echo "Missing architecture-first CI wiring: $snippet" >&2; exit 1; }
-done
-[[ "$(grep -Fc 'uses: ./.github/workflows/build-architecture.yml' .github/workflows/build.yml)" == 2 ]]
-[[ "$(grep -Fc 'runs-on: ${{ inputs.runner }}' "$workflow_file")" == 2 ]]
-
 python3 -m unittest discover -s scripts/tests -p 'test_image_*.py' -v

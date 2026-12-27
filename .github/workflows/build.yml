@@ -16,40 +16,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate-runtime-artifacts:
-    name: Validate runtime artifacts
+  validate:
+    name: Validate and prepare image matrices
     runs-on: ubuntu-latest
+    outputs:
+      amd64: ${{ steps.render.outputs.amd64 }}
+      arm64: ${{ steps.render.outputs.arm64 }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check runtime scripts, templates, and units
+      - name: Validate runtime artifacts
+        run: bash scripts/validate-runtime-artifacts.sh
+      - name: Validate image matrix
+        run: bash scripts/validate-image-matrix.sh
+      - name: Render AMD64 and ARM64 image matrices
+        id: render
         run: |
           set -euo pipefail
-          bash ./scripts/validate-runtime-artifacts.sh
-
-  validate-image-matrix:
-    name: Validate image matrix
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check supported and unsupported recipe combinations
-        run: |
-          set -euo pipefail
-          bash ./scripts/validate-image-matrix.sh
-
-  validate-alma9-nvidia-580:
-    name: Validate Alma 9 NVIDIA 580
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Verify Alma 9 NVIDIA 580 lane
-        run: python3 ./scripts/verify_alma9_nvidia_580.py
+          amd64="$(python3 scripts/render-image-matrix.py gha --architecture x86_64)"
+          arm64="$(python3 scripts/render-image-matrix.py gha --architecture aarch64)"
+          printf 'amd64=%s\narm64=%s\n' "$amd64" "$arm64" >> "$GITHUB_OUTPUT"
 
   x64-images:
     name: X64 images
-    needs:
-      - validate-runtime-artifacts
-      - validate-image-matrix
-      - validate-alma9-nvidia-580
+    needs: validate
     permissions:
       contents: read
       packages: write
@@ -57,15 +46,13 @@ jobs:
     uses: ./.github/workflows/build-architecture.yml
     with:
       architecture: x86_64
+      images: ${{ needs.validate.outputs.amd64 }}
       runner: ubuntu-latest
     secrets: inherit
 
   arm64-images:
     name: ARM64 images
-    needs:
-      - validate-runtime-artifacts
-      - validate-image-matrix
-      - validate-alma9-nvidia-580
+    needs: validate
     permissions:
       contents: read
       packages: write
@@ -73,6 +60,7 @@ jobs:
     uses: ./.github/workflows/build-architecture.yml
     with:
       architecture: aarch64
+      images: ${{ needs.validate.outputs.arm64 }}
       runner: ubuntu-24.04-arm
     secrets: inherit
 

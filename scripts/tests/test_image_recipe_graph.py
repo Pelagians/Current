@@ -1,9 +1,12 @@
 """Exercise the shared include walker using temporary recipe trees."""
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import image_matrix as matrix
@@ -32,6 +35,22 @@ class RecipeGraph(unittest.TestCase):
                 recipe.write_text(f'modules:\n  - from-file: {ref}\n')
                 with self.subTest(ref=ref), patch.object(matrix, 'ROOT', root), self.assertRaisesRegex(SystemExit, message):
                     matrix.recipe_graph(recipe)
+
+    def test_alma9_nvidia_580_requires_prebuilt_module_without_dkms(self):
+        layer = matrix.ROOT / 'recipes/layers/alma9/nvidia-580.yml'
+        snippets = yaml.safe_load(layer.read_text())['modules'][-1]['snippets']
+        self.assertIn('module enable nvidia-driver:580', snippets[-3])
+        self.assertIn('dnf -y install', snippets[-2])
+        check = snippets[-1].removeprefix('RUN ')
+        prebuilt = 'kmod-nvidia-580.126.20-5.14.0-611.41.1'
+        for packages, valid in ((prebuilt, True), ('nvidia-driver', False),
+                                (prebuilt.replace('580.', '570.'), False),
+                                ('kmod-nvidia-open', False), ('kmod-nvidia-dkms', False),
+                                (prebuilt + '\nkmod-nvidia-dkms', False)):
+            with self.subTest(packages=packages):
+                result = subprocess.run(['bash', '-c', 'rpm() { cat; }\n' + check],
+                                        input=packages, text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
 
     def test_workstation_apps_cover_shared_roles_once(self):
         # Check direct selections across the actual recipe graph, including

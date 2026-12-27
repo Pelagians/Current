@@ -43,24 +43,34 @@ class Architectures(unittest.TestCase):
 
     def test_ci_rendering_requires_architecture_and_filters_roles(self):
         import json
-        jobs = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())['jobs']
-        producer = jobs['define-image-matrix']
-        self.assertEqual(producer['outputs']['images'], '${{ steps.render.outputs.images }}')
-        self.assertEqual(jobs['native-images']['strategy']['matrix']['include'],
-                         '${{ fromJSON(needs.define-image-matrix.outputs.images) }}')
+        jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
+        producer = jobs['validate']
         render = next(step['run'] for step in producer['steps'] if step.get('id') == 'render')
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'output'
+            subprocess.run(['bash', '-ec', render], cwd=ROOT, check=True,
+                           env=dict(os.environ, GITHUB_OUTPUT=str(output)))
+            matrices = dict(line.split('=', 1) for line in output.read_text().splitlines())
+        self.assertEqual(set(matrices), {'amd64', 'arm64'})
+
+        native = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())['jobs']['native-images']
+        self.assertEqual(native['runs-on'], '${{ inputs.runner }}')
+        self.assertEqual(native['strategy']['matrix']['include'], '${{ fromJSON(inputs.images) }}')
         cli = [sys.executable, str(ROOT / 'scripts/render-image-matrix.py'), 'gha']
-        for arch, platform in [('aarch64', 'linux/arm64'), ('x86_64', 'linux/amd64')]:
-            with tempfile.TemporaryDirectory() as directory:
-                output = Path(directory) / 'output'
-                subprocess.run(['bash', '-ec', render.replace('${{ inputs.architecture }}', arch)],
-                               cwd=ROOT, env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True)
-                key, payload = output.read_text().split('=', 1)
-                self.assertEqual(key, 'images')
-                rows = json.loads(payload)
+        for job, arch, cpu, runner in (
+            ('x64-images', 'x86_64', 'amd64', 'ubuntu-latest'),
+            ('arm64-images', 'aarch64', 'arm64', 'ubuntu-24.04-arm'),
+        ):
+            self.assertEqual(producer['outputs'][cpu], '${{ steps.render.outputs.' + cpu + ' }}')
+            self.assertEqual(jobs[job]['needs'], 'validate')
+            self.assertEqual(jobs[job]['uses'], './.github/workflows/build-architecture.yml')
+            self.assertEqual(jobs[job]['with'], {
+                'architecture': arch, 'runner': runner, 'images': '${{ needs.validate.outputs.' + cpu + ' }}',
+            })
+            rows = json.loads(matrices[cpu])
             self.assertCountEqual(
                 [(r['name'], r['role'], r['platform'], r['recipe']) for r in rows],
-                [(r['image'], r['role'].title(), platform, matrix.recipe_ref(r['recipe']))
+                [(r['image'], r['role'].title(), 'linux/' + cpu, matrix.recipe_ref(r['recipe']))
                  for r in matrix.load_rows() if r['architecture'] == arch])
             for role in ('Server', 'Workstation'):
                 filtered = json.loads(subprocess.check_output([*cli, '--architecture', arch, role.lower() + '-images']))

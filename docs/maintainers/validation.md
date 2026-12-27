@@ -28,7 +28,7 @@ image layers also call the installed helper's `--check gnome|cosmic|kde` mode to
 validate native service/config/session and helper/generator/service contracts.
 Booted tests remain required by [workstation rebase qualification](workstation-rebase-qualification.md).
 
-The image-matrix validator runs architecture, publication/CPU-transaction and isolated Fedora NVIDIA regressions, plus recipe-graph, download, Distrobox link and Alma preflight fixtures. They check the native
+The image-matrix validator runs architecture, publication/CPU-transaction and isolated Fedora NVIDIA regressions, plus recipe-graph, download and Distrobox link fixtures. They check the native
 rebase picker, legacy matrix compatibility, explicit platforms, and architecture
 before role in CI. NVIDIA tests execute the actual header selection and module checks with temporary package/network stubs, including signed fallback, wrong package identity, signature rejection matching kernel modules, and retaining CUDA compiler headers during cleanup. Native ARM build/boot qualification is tracked in
 [ARM candidate status](arm-image-lanes.md). Publication fixtures cover missing,
@@ -65,21 +65,12 @@ CI builds PR merge candidates automatically. Builds of branches other than
 ## Build-side contracts
 
 `scripts/image_matrix.py` owns TSV validation and recursive recipe includes.
-The renderer CLI, index publisher, composition validator and Alma 9 NVIDIA
-preflight use it. `validate_image_recipes.py` checks composition; the shell
-entrypoint also checks CI wiring and invokes image regression discovery.
+The renderer CLI, index publisher and composition validator use it.
+`validate_image_recipes.py` checks composition. The shell entrypoint also checks
+CI wiring and invokes image regression discovery.
 
-CI runs the live Alma 9 R580 package preflight separately:
-
-```bash
-python3 scripts/verify_alma9_nvidia_580.py
-```
-
-It requires Podman or Docker and network access, explicitly selects the x64 Alma 9 bootc container (a native x64 runner or configured emulation is required),
-and resolves server and workstation transactions with DNF `--assumeno`. It
-rejects resolver errors and DKMS providers, requires prebuilt kmods, and retries
-only transient container failures, at most three attempts. Unit fixtures cover
-the parser and retry policy without contacting package repositories.
+Alma 9 R580 builds check the installed prebuilt NVIDIA module and reject DKMS
+in `recipes/layers/alma9/nvidia-580.yml`.
 
 Update-helper fixtures cover server/workstation capability handling, independent
 stage failures, credential-file precedence, executable wrapper wiring, and

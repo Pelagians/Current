@@ -1,8 +1,8 @@
 # ARM64 image candidates
 
-`build.yml` calls `build-architecture.yml` once for x86_64 and once for aarch64.
-The reusable workflow expands each architecture's server and workstation rows
-from the single shipped TSV manifest. x64 uses `ubuntu-latest`; ARM64 uses
+`build.yml` validates the recipes and renders both matrices from the shipped TSV
+manifest. It passes each matrix to `build-architecture.yml`. x64 uses
+`ubuntu-latest` and ARM64 uses
 `ubuntu-24.04-arm`. Builds run natively, with an explicit `platforms` entry in
 every recipe. There are 32 shared recipes for 60 native builds. CI passes exactly
 one `--platform` to each native build, avoiding cross-CPU emulation. Public tags
