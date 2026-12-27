@@ -20,12 +20,34 @@ vm_spec = importlib.util.spec_from_file_location('installer_vm', ROOT / 'scripts
 vm = importlib.util.module_from_spec(vm_spec)
 with patch.object(sys, 'path', [str(ROOT / 'scripts'), *sys.path]):
     vm_spec.loader.exec_module(vm)
+    import installer_vm_policy
 policy_spec = importlib.util.spec_from_file_location('storage_policy', ROOT / 'installer/unified/storage-policy.py')
 policy = importlib.util.module_from_spec(policy_spec)
 policy_spec.loader.exec_module(policy)
 
 
 class UnifiedISO(unittest.TestCase):
+    def test_secure_boot_guest_rejects_unrelated_failures_and_pending_changes(self):
+        status = dict(spec={}, status=dict(booted=dict(image='source')))
+        plan = dict(hardware=dict(secure_boot='enabled', efi_vendor='fedora', architecture='aarch64'),
+                    candidates=[dict(image='fedora-server')])
+        blocked = dict(candidates=[], recommended=None, blocked=['Secure Boot'])
+        with patch.object(subprocess, 'check_output') as output, patch.object(subprocess, 'run') as run:
+            def guest(stage, after=status):
+                output.side_effect = map(json.dumps, [status, plan, blocked, blocked, after])
+                installer_vm_policy.check(stage, 'aarch64')
+
+            guest('bootstrap')
+            run.assert_not_called()
+            run.return_value = SimpleNamespace(returncode=1, stderr='Secure Boot', stdout='')
+            guest('destination')
+            self.assertEqual(run.call_count, 2)
+            run.return_value.stderr = 'Finish setup first'
+            with self.assertRaises(AssertionError):
+                guest('destination')
+            with self.assertRaises(AssertionError):
+                guest('bootstrap', dict(status=dict(staged=True)))
+
     def test_grub_menu_includes_narrow_ovmf_but_excludes_boot_progress(self):
         self.assertTrue(vm.current_grub_menu('GRUB version 2.12\n *Install Current (experimental)'))
         self.assertTrue(vm.current_grub_menu('GRUB version 2.12\n *Install Curr>'))

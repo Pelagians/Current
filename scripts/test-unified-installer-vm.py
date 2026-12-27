@@ -1156,6 +1156,15 @@ def run(args):
             if executable:
                 command('chmod 700 ' + path)
 
+        def check_kernel_policy(stage):
+            if not args.secure_boot:
+                return
+            if stage == 'bootstrap':
+                put_guest('~/.local/bin/current-vm-policy', Path('scripts/installer_vm_policy.py').read_text())
+            proof = command(f'sudo python3 ~/.local/bin/current-vm-policy {stage} {arch}', timeout=300)
+            (evidence / (stage + '-secure-boot-policy.log')).write_text(proof)
+            report.setdefault('secure_boot_policy', []).append(stage)
+
         def graphical_diagnostics(stage):
             output = command("loginctl list-sessions --no-pager; sudo journalctl -b --no-pager -u gdm.service -u cosmic-greeter.service -u cosmic-greeter-daemon.service -u sddm.service; sudo journalctl -b --no-pager -g 'gdm-password|authentication|avc:|session opened'; sudo ausearch -m AVC,USER_AVC -ts boot -i; sudo ls -ldZ /etc/passwd /etc/shadow /etc/.pwd.lock /var/lib/AccountsService/users /var/home/currenttest; true")
             (evidence / (stage + '-authentication.log')).write_text(output)
@@ -1539,6 +1548,7 @@ def run(args):
         command('sudo mkdir -p /var/log/journal && sudo systemd-tmpfiles --create --prefix /var/log/journal && sudo journalctl --flush')
         bootstrap_image = booted('bootstrap')
         diagnostics('bootstrap')
+        check_kernel_policy('bootstrap')
         if args.scenario == 'bootstrap-reboot':
             request_reboot()
             vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
@@ -1578,7 +1588,9 @@ def run(args):
             vm.serial.expect('Choose a desktop')
             vm.serial.sendline(DESKTOP_CHOICE[args.desktop])
         source_name = args.distribution + '-' + (args.desktop if args.scenario == 'workstation-flow' else 'server')
-        vm.serial.expect_exact('ghcr.io/pelagians/' + source_name + ':' + args.channel)
+        if vm.serial.expect_exact(['ghcr.io/pelagians/' + source_name + ':' + args.channel,
+                                   'Current setup: Secure Boot']):
+            raise RuntimeError('Setup blocked the requested kernel under Secure Boot before staging')
         consent = 'Accept these experimental limitations and stage this image?'
         if vm.serial.expect_exact(['Choose a different compatible image?', consent]) == 0:
             vm.serial.sendline('n')
@@ -1635,6 +1647,7 @@ def run(args):
         vm.serial.expect('CURRENT_VM> ')
         command('sudo current setup status; sudo current setup')
         record('Destination boot, retained login/user data/network, explicit completion and completed resume passed')
+        check_kernel_policy('destination')
         if args.scenario in ('workstation-flow', 'rebase-flow'):
             target_distribution = args.target_distribution or args.distribution
             target_desktop = workstation_target(args.distribution, args.desktop, args.target_distribution,
