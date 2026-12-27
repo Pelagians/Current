@@ -930,6 +930,10 @@ def run(args):
         # Only the automated boot uses a serial console. Surface the last
         # initrd job if a guest stalls before Anaconda starts.
         trace = ' rd.systemd.log_level=debug rd.systemd.log_target=console rd.systemd.show_status=1 rd.plymouth=0' if args.trace_initrd else ''
+        if args.trace_initrd:
+            # Ask the Anaconda generator to attach tmux to the serial
+            # console for diagnosis even if default.target uses /usr/lib.
+            trace += ' systemd.unit=anaconda.target'
         if slow:
             trace += ' inst.xtimeout=600'
         grub('linux (cd0)/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Current-Installer '
