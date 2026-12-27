@@ -38,7 +38,7 @@ def cmd_recipes(args: argparse.Namespace) -> int:
 
 def cmd_gha(args: argparse.Namespace) -> int:
     rows = filter_rows(load_rows(), args)
-    payload = [{'name': row['image'], 'recipe': recipe_ref(row['recipe']),
+    payload = [{'name': row['image'], 'role': display_role(row['role']), 'recipe': recipe_ref(row['recipe']),
                 'platform': 'linux/arm64' if row['architecture'] == 'aarch64' else 'linux/amd64'}
                for row in rows]
     json.dump(payload, sys.stdout, separators=(',', ':'))
@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     gha = subparsers.add_parser('gha', help='emit a GitHub Actions matrix JSON array')
     gha.add_argument('--architecture', choices=sorted(ALLOWED_ARCHITECTURES), required=True)
     gha.add_argument('--platform', choices=sorted(ALLOWED_PLATFORMS))
-    gha.add_argument('job', choices=sorted(ALLOWED_JOBS))
+    gha.add_argument('job', nargs='?', choices=sorted(ALLOWED_JOBS))
     gha.set_defaults(func=cmd_gha)
 
     rebase = subparsers.add_parser('rebase', help='emit current rebase picker rows')

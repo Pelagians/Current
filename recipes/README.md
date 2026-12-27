@@ -25,7 +25,7 @@ recipes/images/
     fedora/
 ```
 
-CI selects architecture first, then server/workstation role. Both architectures
+CI runs one matrix per architecture. Both architectures
 use the same recipes under `images/server/` and `images/workstation/`, with
 explicit platform declarations and architecture-specific package transactions.
 See [ARM candidate status](../docs/maintainers/arm-image-lanes.md).

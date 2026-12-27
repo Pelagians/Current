@@ -1,6 +1,5 @@
 # ARM64 image candidates
 
-The architecture split happens before the server/workstation split in CI.
 `build.yml` calls `build-architecture.yml` once for x86_64 and once for aarch64.
 The reusable workflow expands each architecture's server and workstation rows
 from the single shipped TSV manifest. x64 uses `ubuntu-latest`; ARM64 uses

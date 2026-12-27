@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -41,15 +43,29 @@ class Architectures(unittest.TestCase):
 
     def test_ci_rendering_requires_architecture_and_filters_roles(self):
         import json
-        for arch, job, count in [('aarch64', 'server-images', 7), ('aarch64', 'workstation-images', 21),
-                                 ('x86_64', 'server-images', 8), ('x86_64', 'workstation-images', 24)]:
-            result = subprocess.run(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
-                                     'gha', '--architecture', arch, job], capture_output=True, text=True, check=True)
-            rows = json.loads(result.stdout)
-            self.assertEqual(len(rows), count)
-            self.assertTrue(all(r['platform'] == ('linux/arm64' if arch == 'aarch64' else 'linux/amd64') for r in rows))
-        result = subprocess.run(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
-                                 'gha', 'server-images'], capture_output=True)
+        jobs = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())['jobs']
+        producer = jobs['define-image-matrix']
+        self.assertEqual(producer['outputs']['images'], '${{ steps.render.outputs.images }}')
+        self.assertEqual(jobs['native-images']['strategy']['matrix']['include'],
+                         '${{ fromJSON(needs.define-image-matrix.outputs.images) }}')
+        render = next(step['run'] for step in producer['steps'] if step.get('id') == 'render')
+        cli = [sys.executable, str(ROOT / 'scripts/render-image-matrix.py'), 'gha']
+        for arch, platform in [('aarch64', 'linux/arm64'), ('x86_64', 'linux/amd64')]:
+            with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'output'
+                subprocess.run(['bash', '-ec', render.replace('${{ inputs.architecture }}', arch)],
+                               cwd=ROOT, env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True)
+                key, payload = output.read_text().split('=', 1)
+                self.assertEqual(key, 'images')
+                rows = json.loads(payload)
+            self.assertCountEqual(
+                [(r['name'], r['role'], r['platform'], r['recipe']) for r in rows],
+                [(r['image'], r['role'].title(), platform, matrix.recipe_ref(r['recipe']))
+                 for r in matrix.load_rows() if r['architecture'] == arch])
+            for role in ('Server', 'Workstation'):
+                filtered = json.loads(subprocess.check_output([*cli, '--architecture', arch, role.lower() + '-images']))
+                self.assertEqual(filtered, [r for r in rows if r['role'] == role])
+        result = subprocess.run(cli, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
     def test_rejects_unknown_architecture_and_unqualified_arm_driver(self):

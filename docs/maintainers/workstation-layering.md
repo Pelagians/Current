@@ -161,9 +161,8 @@ evidence, session persistence analysis, contamination tests and pending release 
 
 ## ARM candidates
 
-The same workstation reconciliation and desktop layers apply to ARM64. CPU
-architecture is selected before role in CI, while the destination desktop marker
-retains its existing contract. Intel microcode/thermald are installed only for
+The same workstation reconciliation, desktop layers and desktop marker apply
+to ARM64. Intel microcode/thermald are installed only for
 x86_64, and ROCm transactions run only on x64. See
 [ARM image candidates](arm-image-lanes.md) for the initial lane set and pending
 build/boot qualification.

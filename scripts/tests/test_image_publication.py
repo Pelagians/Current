@@ -11,6 +11,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -261,23 +263,34 @@ class Publication(unittest.TestCase):
                                 'clinfo', 'rocminfo', 'rocm-hip-devel', 'rocm-opencl-devel', 'rocm-smi',
                             ])
 
-    def test_workflow_native_override_and_publication_gate(self):
-        native = (ROOT / '.github/workflows/build-architecture.yml').read_text()
-        # Assert the shared mapping and each caller, rather than requiring copies.
-        server = native.split('- name: Build Server image\n', 1)[1].split('\n      - ', 1)[0]
-        self.assertIn('with: &native_build_options\n', server)
-        for option in ('recipe: ${{ steps.prepare.outputs.recipe }}', 'skip_checkout: true',
-                       'build_opts: --platform ${{ matrix.platform }}',
-                       'cosign_private_key: ${{ secrets.SIGNING_SECRET }}',
-                       'registry_token: ${{ github.token }}', 'pr_event_number: ${{ github.event.number }}',
-                       'maximize_build_space: true'):
-            self.assertIn('          ' + option + '\n', server + '\n')
-        for name in ('Build Workstation image', 'Retry workstation image'):
-            step = native.split('- name: ' + name + '\n', 1)[1].split('\n      - ', 1)[0]
-            self.assertIn('uses: blue-build/github-action@v1.14\n', step)
-            self.assertIn('        with: *native_build_options\n', step + '\n')
-            if name == 'Retry workstation image':
-                self.assertIn("if: ${{ steps.build.outcome == 'failure' }}", step)
+    def test_native_build_retries_only_workstations_before_recording(self):
+        native = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())
+        job = native['jobs']['native-images']
+        self.assertFalse(job['strategy']['fail-fast'])
+        self.assertEqual(job['name'], '${{ matrix.role }} Images (${{ matrix.name }})')
+        steps = job['steps']
+        start = next(i for i, step in enumerate(steps) if step.get('id') == 'build')
+        build, wait, retry, record, upload = steps[start:]
+        self.assertEqual(build['uses'], 'blue-build/github-action@v1.14')
+        self.assertEqual(build['with'], {
+            'recipe': '${{ steps.prepare.outputs.recipe }}', 'skip_checkout': True,
+            'build_opts': '--platform ${{ matrix.platform }}',
+            'cosign_private_key': '${{ secrets.SIGNING_SECRET }}',
+            'registry_token': '${{ github.token }}', 'pr_event_number': '${{ github.event.number }}',
+            'maximize_build_space': True,
+        })
+        self.assertEqual(build['continue-on-error'], "${{ matrix.role == 'Workstation' }}")
+        condition = "${{ matrix.role == 'Workstation' && steps.build.outcome == 'failure' }}"
+        self.assertEqual(wait['if'], condition)
+        self.assertEqual(wait['run'], 'sleep 30')
+        self.assertEqual(retry['if'], condition)
+        self.assertEqual(retry['uses'], build['uses'])
+        self.assertEqual(retry['with'], build['with'])
+        self.assertNotIn('continue-on-error', retry)
+        self.assertIn('publish-image-index.py record', record['run'])
+        self.assertEqual(upload['with']['name'], 'native-${{ inputs.architecture }}-${{ matrix.name }}')
+
+    def test_workflow_publication_gate(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertIn('  push:\n    branches: [stable]\n', workflow)
         self.assertIn('  pull_request:\n', workflow)
