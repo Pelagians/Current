@@ -1,5 +1,109 @@
 # Unified installer (draft qualification)
 
+## Fedora 45 EFI state and Alma 10 welcome retest
+
+[Both installer ISOs](https://github.com/Pelagians/Current/actions/runs/52063863303)
+built from `eb476d381225c96b63e0a6b7da8e0bb409932fae`. The
+[x86_64 ISO](https://github.com/Pelagians/Current/actions/runs/52063863303/artifacts/17958032950)
+has SHA-256 `bdf684678f234ec407d82b9518d6909e60d647df894e338073f26b82c34c07a0`.
+The [ARM ISO](https://github.com/Pelagians/Current/actions/runs/52063863303/artifacts/17958068155)
+has build evidence only. Both bootstrap payloads passed independent Cosign
+verification. [Bootstrap resume](https://github.com/Pelagians/Current/actions/runs/52065629549)
+passed on XFS. [Anaconda refused Btrfs](https://github.com/Pelagians/Current/actions/runs/52065633655)
+with Begin Installation disabled and all 64 GiB of the guest disk unallocated.
+
+[All 12 standard x86_64 images](https://github.com/Pelagians/Current/actions/runs/52067480660)
+built from `83dc597a0f15adde05dc9f4eb7a9c1cba14c02ff`, also the VM harness
+revision. The run-specific channels use `br-codex_unified-installer-run-52067480660-1-amd64-`
+followed by `45`, `9` or `10`. All 12 native signatures verified independently.
+Every booted source and target digest matched that run's receipt, including
+the ordinary reboot and exact source rollback.
+
+| Server source | Target | UEFI/KVM run |
+| --- | --- | --- |
+| Alma 9 | Fedora 45 | [52069277356](https://github.com/Pelagians/Current/actions/runs/52069277356) |
+| Fedora 45 | Alma 9 | [52069277402](https://github.com/Pelagians/Current/actions/runs/52069277402) |
+| Alma 10 | Fedora 45 | [52069726694](https://github.com/Pelagians/Current/actions/runs/52069726694) |
+| Fedora 45 | Alma 10 | [52069725428](https://github.com/Pelagians/Current/actions/runs/52069725428) |
+
+These four server and [seven workstation runs](workstation-rebase-qualification.md#alma-10-welcome-and-efi-retest)
+passed 66 installed boots and 55 shutdowns on fresh XFS disks. Each guest
+used authenticated setup, the installed `current rebase`, a normal target
+reboot, `bootc rollback` and signed bootstrap recovery. All 184 archives
+passed the final journal check. Nine guests applied a real Fedora 45 EFI
+update from GRUB `1:2.12-67.fc44` to `1:2.12-84.fc45`. The other two stayed
+on Fedora 44 EFI assets across both Alma deployments.
+
+The [reader backport](#firmware-ownership-across-distribution-changes)
+read the new `evr` state on five Alma 9, nine Alma 10 and nine recovery
+bootstrap boots. The original shim and firmware entry persisted. After each
+update the GRUB checksum and saved JSON remained identical through recovery.
+Alma deferred foreign updates and Fedora completed automatic servicing.
+Every native status probe passed with no failed updater unit. The additional
+final journal probe on the recovery boot is excluded from boot counts.
+
+The [initial build](https://github.com/Pelagians/Current/actions/runs/52062198619)
+passed a [direct Fedora 45 server rollback](https://github.com/Pelagians/Current/actions/runs/52063895270)
+on x86_64 using the earlier signed `cc3e16b1` destination. Its ARM builder
+failed two upstream tests that hardcoded x86 RPM suffixes. After fixing
+the test inputs, all eight targeted Rust checks passed for each native reader
+in local aarch64 containers and x86_64 CI. The first [Alma builder attempt](https://github.com/Pelagians/Current/actions/runs/52066998766)
+hit conflicts between BlueBuild prerequisites and minimal coreutils/curl.
+The replacement uses pinned Alma bootc builders. The superseded run's
+outstanding jobs were canceled by the replacement build.
+
+These results cover standard images with Secure Boot off, automated Anaconda
+answers and virtual hardware. ARM boot, physical GPUs, Secure Boot on,
+manually partitioned disks and recovery from an already damaged ESP remain
+unqualified. Older media do not acquire the reader fix retroactively.
+
+### Shared-channel retest after the repairs
+
+The [full build](https://github.com/Pelagians/Current/actions/runs/52073768174)
+at the same image revision, `83dc597a`, passed all 32 x86_64 and 28
+aarch64 jobs. The [publication job](https://github.com/Pelagians/Current/actions/runs/52073768174/job/161038964556)
+published to `br-codex_unified-installer`. Independent registry checks verified
+all 32 index signatures, all 60 native digests and source revisions, and all
+28 ARM aliases against this build's receipts. Stable tags were unchanged.
+
+The x86_64 guests used the same ISO as the native tests. Its signed bootstrap
+reference ends in
+`sha256:2b13aba773697293eb3db741bdc20b1722f7f9741fff85d2ea2e4204b99f842a`.
+The reserialized payload booted as
+`sha256:31096113ed32064d490889ab8e51c52fa0126b532029cd9c8474157ac52489f3`.
+The tests below used the published indexes for both selection and rebase.
+
+The original [Alma 9 server → Fedora 45 attempt](https://github.com/Pelagians/Current/actions/runs/52090863843)
+failed evidence validation on recovery. A kernel audit message split the
+`adoptable` key in serial output. The service finished, the command returned
+zero and the next status probe on that boot parsed correctly. This run stays
+failed. From harness `4e7c4dbe` the guest uploads a separate
+`<stage>-bootloader.log` with command, exit code, stdout and stderr for all
+five probes. The harness rejects missing, reordered or malformed evidence.
+Audit logging and both failed-unit checks remain enabled.
+
+| Source | Target | Original harness | Separate bootloader evidence |
+| --- | --- | --- | --- |
+| Alma 9 server | Fedora 45 server | [Failed capture](https://github.com/Pelagians/Current/actions/runs/52090863843) | [52093384849](https://github.com/Pelagians/Current/actions/runs/52093384849) |
+| Alma 10 COSMIC | Fedora GNOME | [52090863854](https://github.com/Pelagians/Current/actions/runs/52090863854) | [52093893112](https://github.com/Pelagians/Current/actions/runs/52093893112) |
+| Fedora KDE | Alma 10 COSMIC | [52090863503](https://github.com/Pelagians/Current/actions/runs/52090863503) | [52094106919](https://github.com/Pelagians/Current/actions/runs/52094106919) |
+| Fedora KDE | Alma 9 KDE | [52090865394](https://github.com/Pelagians/Current/actions/runs/52090865394) | [52093390576](https://github.com/Pelagians/Current/actions/runs/52093390576) |
+
+Seven fresh installs passed, including all four repeats. The harness revision
+changed from `83dc597a` to `4e7c4dbe81eed76ac3aa5777338c9160c520ece3`.
+All seven used the expected signed x86_64 children through ordinary reboot
+and exact rollback. Each applied the Fedora 45 EFI update, retained the
+active shim and GRUB checksums after the update, and returned to the
+installed bootstrap. The four repeats passed all 140 file-backed probes
+across 28 checkpoints. The shared runs added 42 installed boots, 35 clean
+shutdowns and 118 verified archives to the native results above.
+
+Across both builds, **18 passing rebase runs** exercised 16 EFI updates
+and 41 subsequent boots into an older reader (10 Alma 9, 15 Alma 10 and
+16 recovery). All 302 final journal archives verified without deferral.
+See the [workstation results](workstation-rebase-qualification.md#alma-10-welcome-and-efi-retest)
+for the graphical coverage. The failed capture is excluded from all totals.
+
 ## KDE integration and hardware filtering
 
 The merged inventory has 60 native rows and 32 shared image names. All eight
@@ -187,7 +291,7 @@ already lost the firmware entry's loader, use trusted vendor rescue media
 to restore the original signed boot chain before trying a rollback. The
 guard prevents new changes and cannot restore missing files.
 
-**Open maintenance issue after Fedora 45.** The [Alma 9 → Fedora 45 run](https://github.com/Pelagians/Current/actions/runs/52037855867)
+**Reader compatibility after Fedora 45.** The [Alma 9 → Fedora 45 run](https://github.com/Pelagians/Current/actions/runs/52037855867)
 retained the correct EFI owner and booted all deployments. Its
 `recovery-bootstrap-diagnostics.log` still shows a failed automatic update
 and failed manual status probe. The Fedora 45 [bootupd 0.4.1 module](https://github.com/coreos/bootupd/blob/v0.4.1/src/packagesystem.rs#L14-L20)
@@ -196,8 +300,33 @@ The Fedora 44 [0.3.2 reader](https://github.com/coreos/bootupd/blob/v0.3.2/src/p
 requires `rpm_evr`. Older Alma tools can also fail the diagnostic
 `bootupctl status` probe despite correct vendor deferral. Do not edit the
 state or downgrade the EFI files. Use a compatible Fedora deployment for
-maintenance. Qualify a native backward-compatible reader or updated bootstrap
-before release. A successful VM rollback alone does not qualify EFI servicing.
+maintenance.
+
+The new Fedora 44 bootstrap and Alma 9/10 recipes rebuild the exact native
+bootupd source RPM in a separate BlueBuild stage for each architecture.
+[The reader backport](../../files/bootupd/evr.patch) accepts `evr` as a Serde
+alias. Native serialization still writes `rpm_evr`. Fedora 45 continues to use
+its unmodified updater. The backport handles disks already serviced by Fedora
+45 without editing state, copying EFI assets or changing update eligibility.
+Previously installed recovery deployments retain their original binaries.
+
+[The builder](../../files/bootupd/build.sh) pins the native source RPM and
+matching upstream test archive by SHA-256. Cargo uses the packaged vendor
+tree offline. The native Rust tests deserialize the
+[failed guest's saved state](../../files/bootupd/fedora45-state.json), compare
+it against older Fedora metadata, verify legacy output and reject duplicate
+or malformed version fields. The upstream RPM parser tests use native package
+suffixes on ARM because the parser checks the build architecture. An offline
+DNF transaction accepts only the exact installed version and architecture
+plus the local release suffix. Review the source pin when the base changes
+and retire the backport when native readers pass both state formats.
+
+For each installed boot the VM harness records the active Fedora shim in
+BootCurrent and BootOrder, checks both loader files, and requires managed
+EFI metadata from `sudo bootupctl status --json`. It checks failed units
+before and after this probe because bootupctl resets its transient unit.
+Status or unit errors fail the run after collecting rollback diagnostics.
+A missing loader or fallback boot stops the run immediately.
 
 ### Fedora 44 live boot regression
 

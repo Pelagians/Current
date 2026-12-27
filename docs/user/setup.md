@@ -9,9 +9,11 @@ Discard older API 1 media. An Alma 9 test image removed the Fedora EFI
 loader needed on the next boot. Use only API 2 candidates on disposable
 test disks. Automatic EFI updates are deferred on a different bootloader
 vendor. Check [how to maintain or recover the bootloader](../maintainers/unified-installer.md#firmware-ownership-across-distribution-changes).
-After a Fedora 45 update, the older bootstrap can boot but may report
-a bootloader update error about `rpm_evr`. Use the compatible Fedora 45
-deployment for maintenance. Leave the saved bootloader state intact.
+New bootstrap and Alma candidates include a bootupd reader compatible with
+Fedora 45. Already installed older deployments can still report a missing
+`rpm_evr` after a Fedora 45 update. Check `rpm -q bootupd` and
+`sudo bootupctl status`. Use a compatible Fedora deployment to service the
+original Fedora loader. Leave the saved bootloader state intact.
 
 Keep the default XFS layout. Current disables
 parent pointers and atomic extent exchange so AlmaLinux 9 can mount the
@@ -19,7 +21,7 @@ filesystem and inspect it with its repair tools. Older draft ISOs with those
 features enabled are unsuitable for AlmaLinux 9. Separate home partitions,
 encryption and corruption recovery still need testing.
 
-See the [current qualification record](../maintainers/unified-installer.md#kde-integration-and-hardware-filtering)
+See the [current qualification record](../maintainers/unified-installer.md#fedora-45-efi-state-and-alma-10-welcome-retest)
 for the tested ISO and image revisions. Previous server and workstation VM
 results apply to their recorded images. They do not establish that a newer
 Fedora or AlmaLinux build can boot or roll back on your machine.

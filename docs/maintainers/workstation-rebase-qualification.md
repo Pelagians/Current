@@ -3,6 +3,54 @@
 This is a release gate for the shared display-manager reconciler. Unit tests do
 not qualify a bootc image or a successful graphical login.
 
+## Alma 10 welcome and EFI retest
+
+Use the [ISO and native revisions](unified-installer.md#fedora-45-efi-state-and-alma-10-welcome-retest).
+The [native repair build](https://github.com/Pelagians/Current/actions/runs/52062235113/job/160977750262)
+passed 14 tests and produced `cosmic-initial-setup-1.12.0-1.el10.current2.x86_64`.
+The bundle and three candidate jobs succeeded. The independent matrix
+check correctly rejected the old catalogue digest until the newly verified
+runtime and source bundles were pinned in `65295b4a`. The signed standard
+images then passed the matrix and runtime validators. The COSMIC worker
+change applies only to the x86_64 Alma 10 welcome RPM.
+
+| Source | Target | UEFI/KVM run |
+| --- | --- | --- |
+| Alma 10 COSMIC | Fedora GNOME | [52070323309](https://github.com/Pelagians/Current/actions/runs/52070323309) |
+| Alma 10 COSMIC | Fedora KDE | [52070322905](https://github.com/Pelagians/Current/actions/runs/52070322905) |
+| Alma 10 COSMIC | Alma 9 KDE | [52070323074](https://github.com/Pelagians/Current/actions/runs/52070323074) |
+| Fedora GNOME | Alma 10 COSMIC | [52070322963](https://github.com/Pelagians/Current/actions/runs/52070322963) |
+| Fedora KDE | Alma 10 COSMIC | [52070323145](https://github.com/Pelagians/Current/actions/runs/52070323145) |
+| Alma 9 KDE | Alma 10 COSMIC | [52070322596](https://github.com/Pelagians/Current/actions/runs/52070322596) |
+| Fedora KDE | Alma 9 KDE | [52069888537](https://github.com/Pelagians/Current/actions/runs/52069888537) |
+
+All 28 graphical password logins passed, four per route. Six separate
+guests booted Alma 10 COSMIC digest
+`sha256:e6affbbdcc164a3e38ba3b9268cca3fd5ab2213a0f18bcbb5be1d159cae27da1`.
+All six clicked the real Finish control and retained the native completion
+marker on reboot or rollback. All 12 COSMIC sessions reported the repaired
+RPM and combined patch SHA-256
+`70ca8d65e71806ca95eb4407ffd3d891cdcf26e33157f346734f274d4c0183b4`.
+The 15,184 journal records across those sessions showed no welcome service
+failure, disconnected welcome sender, worker error, COSMIC panic or core.
+The pre-fix [crash](https://github.com/Pelagians/Current/actions/runs/52039050481)
+still fails when its saved journal is replayed. This is repeated regression
+coverage on virtio graphics. It cannot exclude every teardown race.
+
+Six more [shared-channel workstation runs](unified-installer.md#shared-channel-retest-after-the-repairs)
+passed 24 graphical logins. Both Alma 10 COSMIC → Fedora GNOME runs
+confirmed welcome completion on rollback. Both Fedora KDE → Alma 10
+COSMIC runs confirmed it after a normal target reboot. These four guests
+booted the published Alma 10 COSMIC child
+`sha256:357445f3f11074d5ef0cf6e8265bfd9b1a5b165b94c040c543375b17d0228dde`.
+The two Fedora KDE → Alma 9 KDE runs exercised SDDM throughout rollback.
+
+Together the 13 passing workstation runs covered 52 password logins,
+10 fresh Finish actions and 10 retained completions. No welcome failure,
+disconnected sender, panic or core appeared in the 23,445 records checked
+across these 20 Alma 10 COSMIC sessions. Older RPMs and ARM desktops
+remain outside this repair's coverage.
+
 ## Setup API 2 graphical runs
 
 Use the [API 2 ISO and native build receipts](unified-installer.md#uefi-results-for-setup-api-2).
@@ -37,18 +85,21 @@ with four password logins. Its [published image digests](unified-installer.md#sh
 come from a separate build. This brings the total to 12 workstation routes
 and 48 graphical logins across the passing runs.
 
-### What still needs qualification
+### Earlier failures and qualification limits
 
-- **Alma 10 COSMIC welcome is intermittent.** In [52039050481](https://github.com/Pelagians/Current/actions/runs/52039050481)
+- **Intermittent Alma 10 COSMIC welcome failure in current1.** In [52039050481](https://github.com/Pelagians/Current/actions/runs/52039050481)
   all four logins succeeded. After Finish, `cosmic-initial-setup` 1.12.0
   wrote the marker but exited with SIGSEGV. The first-run journal records
   a disconnected SCTK send. The original boot journal reports a core in
   `wl_map_insert_at` through `wl_proxy_destroy`. This matches the symptoms
   in [libcosmic #1490](https://github.com/pop-os/libcosmic/issues/1490)
   and its [detached worker](https://github.com/pop-os/iced/blob/115018bfb53b32dd0088a4b948231f636b8f5f99/winit/src/platform_specific/wayland/event_loop/mod.rs#L102-L111).
-  The same source and destination digests passed on retry. Retain the failure
-  until an upstream shutdown ordering repair is tested over repeated fresh
-  sessions. Never suppress coredumps or manufacture a marker.
+  The same source and destination digests passed on retry. The
+  [current2 repair](../../packages/cosmic-repairs/README.md) joins the worker
+  before releasing the display. The harness rejects worker failures, failed
+  service exits, cores and panics even when the app wrote its marker.
+  A disconnected sender is recorded separately because the receiver can
+  close during orderly shutdown.
 - The original [Alma 9 COSMIC source](https://github.com/Pelagians/Current/actions/runs/52038668251)
   and [target](https://github.com/Pelagians/Current/actions/runs/52038215282)
   runs stopped before credentials because OCR merged the password label and
@@ -65,8 +116,9 @@ and 48 graphical logins across the passing runs.
   in the ten COSMIC sessions of the passing runs. Physical graphics and
   extended use remain unqualified.
 - [EFI maintenance after a Fedora 45 boot](unified-installer.md#firmware-ownership-across-distribution-changes)
-  remains open. Fedora 44's bootupd cannot read the newer saved state. This
-  affects the update service even though the firmware path and rollback work.
+  failed on these older deployments. The original Fedora 44 reader could
+  not read the newer saved state even though the firmware path and rollback
+  worked. The new harness checks native status through bootstrap recovery.
   Some Flatpak snapshots also show the service still installing applications.
   They do not prove eventual managed-default cleanup or preservation of
   arbitrary third-party applications.
