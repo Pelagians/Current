@@ -775,17 +775,6 @@ class VM:
             self.qmp = None
 
 
-def previous_fedora_menu(output, bootstrap):
-    # Validate the *post-error* GRUB menu before sending any input.
-    source = 'Fedora Linux 44 (Forty Four)' if bootstrap else 'Current Fedora Linux 45 (Forty Five)'
-    entry = source + ' (ostree:1)'
-    text = ' '.join(terminal_text(output).split())
-    if not re.search(r"GRUB version .*?\*Current AlmaLinux (?:9|10)\.[^*]+?\(ostree:0\) "
-                     + re.escape(entry) + r" UEFI Firmware Settings$", text):
-        raise RuntimeError('Ambiguous GRUB recovery menu after Secure Boot failure')
-    return entry
-
-
 def run(args):
     import pexpect
     arch = args.architecture
@@ -1473,40 +1462,14 @@ def run(args):
             command('test "$(getenforce)" = Enforcing && test "$(findmnt -n -o FSTYPE /sysroot)" = xfs && test "$(cat ~/current-sentinel)" = retained-user-data && test "$(id -u)" = "$(cat ~/current-original-uid)" && sudo sha256sum -c ~/current-network-hashes && systemctl is-active NetworkManager')
             command('code=$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" https://ghcr.io/v2/) && { test "$code" = 401 || test "$code" = 200; }')
 
-        def wait_after_stage(previous, bootstrap):
-            timeout = 1500 if slow else 600
-            if not vm.serial.expect_exact(['current-vm login:', 'bad shim signature.'], timeout=timeout):
-                return
-            record('GRUB rejected the staged kernel with bad shim signature')
-            if not args.secure_boot:
-                raise RuntimeError('Unexpected shim rejection')
-            vm.serial.expect_exact('UEFI Firmware Settings', timeout=120)
-            entry = previous_fedora_menu(vm.serial.before + vm.serial.after, bootstrap)
-            vm.screenshot('rejected-menu')
-            vm.qmp.call('human-monitor-command', **{'command-line': 'sendkey down 80'})
-            vm.serial.expect_exact('*' + entry, timeout=30)
-            vm.screenshot('previous-selected')
-            vm.qmp.keys('\n')
-            vm.serial.expect_exact('current-vm login:', timeout=timeout)
-            if login(bootstrap) != bootstrap:
-                raise RuntimeError('Unexpected deployment after GRUB selection')
-            command('sudo -v')
-            stage = 'rollback' if bootstrap else 'rebase-rollback'
-            if boot_identity(booted(stage)) != boot_identity(previous):
-                raise RuntimeError('Previous deployment digest mismatch')
-            (evidence / 'manual-recovery-status.log').write_text(command('sudo bootc status --json; sudo current setup status'))
-            retained()
-            diagnostics(stage, 'fedora')
-            require_bootloader_health(report['bootloader'])
-            record('Manual GRUB entry restored the exact previous deployment with Secure Boot active')
-            raise RuntimeError('Staged kernel failed shim verification. Manual source boot passed only')
+        def wait_for_login():
+            if vm.serial.expect_exact(['current-vm login:', 'bad shim signature.'],
+                                      timeout=1500 if slow else 600):
+                raise RuntimeError('GRUB rejected the kernel signature. Inspect the previous deployment in the boot menu.')
 
         def reboot_to(stage, distribution, expected, desktop=None):
             request_reboot()
-            if stage == 'rebase-target':
-                wait_after_stage(source_image, False)
-            else:
-                vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
+            wait_for_login()
             recovery = stage == 'recovery-bootstrap'
             if login(recovery, recovery=recovery) != recovery:
                 raise RuntimeError('Unexpected bootstrap setup wizard on ' + stage)
@@ -1551,7 +1514,7 @@ def run(args):
         check_kernel_policy('bootstrap')
         if args.scenario == 'bootstrap-reboot':
             request_reboot()
-            vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
+            wait_for_login()
             login(True)
             if boot_identity(booted('bootstrap-reboot')) != boot_identity(bootstrap_image):
                 raise RuntimeError('Unexpected bootstrap image after reboot')
@@ -1614,7 +1577,7 @@ def run(args):
         command('sudo current setup status; sudo bootc status --json')
         record('Real wizard staged a signature-enforced destination; completion still pending')
         request_reboot()
-        wait_after_stage(bootstrap_image, True)
+        wait_for_login()
         returned_to_bootstrap = login(False)
         if returned_to_bootstrap:
             command('sudo bootc status --json; sudo current setup reconcile; sudo systemctl --failed --no-pager; sudo journalctl -b -1 -u ostree-finalize-staged.service --no-pager; sudo journalctl -b -u ostree-boot-complete.service --no-pager; sudo sh -c \'cat /boot/loader/entries/*.conf\'; true')
@@ -1699,7 +1662,7 @@ def run(args):
         if args.distribution == 'alma9':
             # Separate ordinary Alma 9 shutdown from a cross-version rebase.
             request_reboot()
-            vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
+            wait_for_login()
             if login(False):
                 raise RuntimeError('Ordinary destination reboot unexpectedly returned to bootstrap')
             command('sudo -v')
@@ -1707,7 +1670,7 @@ def run(args):
             command('sudo current setup; test ! -e /usr/share/current/bootstrap && test "$(getenforce)" = Enforcing')
         command('sudo bootc rollback')
         request_reboot()
-        vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
+        wait_for_login()
         login(True, recovery=True)
         if boot_identity(booted('rollback')) != boot_identity(bootstrap_image):
             raise RuntimeError('Rollback did not return to the original bootstrap')
