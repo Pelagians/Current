@@ -11,7 +11,7 @@ for script in files/scripts/*.sh; do bash -n "$script"; done
 bash -n files/workstation/shared/usr/libexec/current-workstation-dm-apply
 bash -n files/workstation/shared/usr/lib/systemd/system-generators/current-workstation-dm-generator
 bash -n files/flatpak/base/usr/libexec/current-flatpak-session-env
-bash -n files/flatpak/cleanup/usr/libexec/current-flatpak-system-maintenance
+bash -n files/flatpak/base/usr/libexec/current-flatpak-system-maintenance
 bash -n files/nvidia/usr/local/libexec/current/current-pcp-nvidia-pmda-apply
 bash -n modules/os-release-meta/os-release-meta.sh
 bash -n files/justfiles/usr/local/bin/current
@@ -117,7 +117,7 @@ test ! -e files/gnome/shared/etc/dconf/db/gdm.d/02-myos-global
 test -f files/flatpak/base/etc/systemd/system/system-flatpak-setup.service.d/10-managed-org-system.conf
 grep -q "current-flatpak-system-maintenance setup" files/flatpak/base/etc/systemd/system/system-flatpak-setup.service.d/10-managed-org-system.conf
 test -f files/flatpak/base/usr/libexec/current-flatpak-session-env
-test -f files/flatpak/cleanup/usr/libexec/current-flatpak-system-maintenance
+test -x files/flatpak/base/usr/libexec/current-flatpak-system-maintenance
 test -f files/workstation/shared/usr/libexec/current-workstation-dm-apply
 grep -q 'desktop_env_file="/usr/share/current/workstation/desktop.env"' files/workstation/shared/usr/libexec/current-workstation-dm-apply
 grep -q 'CURRENT_DESKTOP' files/workstation/shared/usr/libexec/current-workstation-dm-apply
@@ -129,13 +129,12 @@ for package in ModemManager libva libvdpau mesa-dri-drivers tcpdump; do
 done
 grep -q 'source: workstation/shared' "$workstation"
 grep -q 'current-workstation-dm-apply.service' "$workstation"
-grep -q 'source: workstation/user-tools' "$workstation"
 grep -q 'dnf install -y brave-origin$' "$workstation"
 grep -q '^        - libva-utils$' recipes/layers/alma9/workstation.yml
 grep -q 'libva-nvidia-driver' recipes/layers/alma9/nvidia-workstation.yml
 reject_matches -q 'libva-nvidia-driver' recipes/layers/alma9/nvidia-580.yml
-test -f files/workstation/user-tools/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
-grep -Eq '^L\+ /var/opt/brave\.com .*/usr/lib/opt/brave\.com$' files/workstation/user-tools/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
+test -f files/workstation/shared/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
+grep -Eq '^L\+ /var/opt/brave\.com .*/usr/lib/opt/brave\.com$' files/workstation/shared/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
 
 test -f files/base/runtime/etc/ld.so.conf.d/rocm.conf
 test -f files/base/runtime/etc/profile.d/rocm.sh
@@ -164,8 +163,8 @@ test -f files/k3s/shared/usr/lib/systemd/system/k3s-agent.service
 grep -q "version='v1.36.1+k3s1'" files/scripts/install-k3s.sh
 reject_matches -q 'current cluster' recipes/layers/shared/services.yml
 
-test -f files/ceph-host/shared/usr/lib/modules-load.d/90-current-ceph-host.conf
-grep -q 'source: ceph-host/shared' recipes/layers/shared/core.yml
+test -f files/base/runtime/usr/lib/modules-load.d/90-current-ceph-host.conf
+grep -q 'source: base/runtime' recipes/layers/shared/core-base.yml
 
 grep -q '^        - pcp-pmda-nvidia-gpu$' recipes/layers/shared/nvidia-base.yml
 grep -q 'nvidia-container-toolkit.repo' recipes/layers/shared/nvidia-base.yml

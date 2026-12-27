@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# EL9's COPR omits icons and wallpapers required by its COSMIC packages.
-# Use only the same publisher's signed, data-only noarch assets from EL10.
 . /usr/share/current/os-release-meta.env
-[[ "$DISTRO_ID" == almalinux && "$EL_MAJOR" == 9 ]]
+[[ "$DISTRO_ID" == almalinux ]]
 arch="$(uname -m)"
-case "$arch" in x86_64|aarch64) ;; *) echo "Unsupported COSMIC asset architecture: $arch" >&2; exit 1 ;; esac
+case "$arch" in x86_64|aarch64) ;; *) echo "Unsupported COSMIC architecture: $arch" >&2; exit 1 ;; esac
+case "$EL_MAJOR" in
+  9) target=epel-9 ;;
+  10) target=rhel+epel-10 ;;
+  *) echo "Unsupported EL major for COSMIC: $EL_MAJOR" >&2; exit 1 ;;
+esac
+dnf -y copr enable ligenix/enterprise-cosmic "${target}-${arch}"
+if [[ "$EL_MAJOR" != 9 ]]; then exit 0; fi
+
+# EL9 provides pop-icon-theme but lacks the two signed noarch assets below.
 repo=current-el9-cosmic-assets
 base=https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic
-# Resolve ordinary dependencies (notably pop-icon-theme) from native EL9.
-# This step runs before alma/cosmic.yml's normal repository setup.
-dnf -y copr enable ligenix/enterprise-cosmic "epel-9-${arch}"
 dnf -y --setopt=install_weak_deps=False \
   --repofrompath="${repo},${base}/rhel+epel-10-${arch}/" \
   --setopt="${repo}.includepkgs=cosmic-icon-theme,cosmic-wallpapers" \

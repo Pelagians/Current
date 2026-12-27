@@ -1,11 +1,5 @@
 ---
 modules:
-  # System Flatpak maintenance uses flock from shared/core-base.yml.
-  - type: files
-    files:
-      - source: flatpak/cleanup
-        destination: /
-
   - type: dnf
     install:
       install-weak-deps: false

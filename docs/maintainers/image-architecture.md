@@ -2,7 +2,7 @@
 
 The support contract is `files/base/runtime/usr/share/current/image-matrix.tsv`.
 It describes 60 native builds across 32 public image families. Shared recipes
-select CPU-specific package work explicitly; CI selects architecture before role.
+select CPU-specific packages. CI uses one matrix per architecture.
 
 ## Where to edit
 
@@ -19,7 +19,7 @@ select CPU-specific package work explicitly; CI selects architecture before role
 [Runtime contracts](runtime-contracts.md) define layer ownership and safeguards.
 [Workstation layering](workstation-layering.md) records desktop/distro exceptions.
 Keep one owner for shared packages and payloads; platform layers should carry
-actual drift. Ceph's common payload (`shared/core.yml`) applies to all images;
+actual drift. Ceph's common payload (`shared/core-base.yml`) applies to all images;
 its host package transaction (`shared/server.yml`) applies once per server.
 
 ## Manifest and naming

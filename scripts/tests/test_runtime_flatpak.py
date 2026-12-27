@@ -16,7 +16,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-HELPER = ROOT / 'files/flatpak/cleanup/usr/libexec/current-flatpak-system-maintenance'
+HELPER = ROOT / 'files/flatpak/base/usr/libexec/current-flatpak-system-maintenance'
 WRAPPER = ROOT / 'files/flatpak/base/etc/profile.d/flatpak-user-default.sh'
 RECIPES = ROOT / 'files/justfiles/usr/share/current/just/update.just'
 POLICY = ROOT / 'files/flatpak/base/usr/share/polkit-1/rules.d/00-current-flatpak.rules'

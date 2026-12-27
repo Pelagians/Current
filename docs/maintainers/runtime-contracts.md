@@ -11,7 +11,7 @@ That includes:
 - common core packages and runtime defaults
 - branding and `os-release` metadata
 - host Vulkan userland/tooling where supported by the platform lane
-- base runtime files and shared Justfile command surface
+- base runtime files, Ceph module settings and shared Justfile command surface
 - inclusion of cross-image service and policy layers
 
 `recipes/layers/shared/core-base.yml` should not grow into a catch-all layer.
@@ -37,7 +37,7 @@ ROCm userspace is not a universal cross-image promise. It belongs to the platfor
 `recipes/layers/shared/core.yml` owns the remaining host/operator package baseline:
 
 - fastfetch, fzf, zstd, gcc, distrobox, podman-compose, and image-time Distrobox helper links (created after the package install)
-- Cockpit and common Ceph runtime payloads
+- Cockpit
 
 `recipes/layers/shared/server.yml` owns the server-only Ceph kernel/LVM package transaction.
 

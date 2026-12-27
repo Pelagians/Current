@@ -63,7 +63,6 @@ def validate_recipe(row, platforms):
     for family in ('alma', 'fedora'):
         check(f'{family}/cosmic', desktop == 'cosmic' and platform.startswith(family),
               before='shared/workstation-cosmic')
-    check('alma9/cosmic-assets', platform == 'alma9' and desktop == 'cosmic', before='alma/cosmic')
     for variant in ('alma9/kde', 'shared/workstation-kde-modern'):
         check(variant, desktop == 'kde' and variant == kde_variant, before='shared/workstation-kde')
 
@@ -126,10 +125,11 @@ def validate_layers(used):
             owners[item.strip()].append(path)
 
     for name, items in {
-        'shared/core': ['cockpit', 'source: ceph-host/shared'],
+        'shared/core-base': ['source: base/runtime'],
+        'shared/core': ['cockpit'],
         'shared/services': ['source: k3s/shared', 'pcp', 'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
         'shared/nvidia-base': ['pcp-pmda-nvidia-gpu', 'current-pcp-nvidia-pmda-apply.service'],
-        'shared/flatpak-base': ['source: flatpak/cleanup', 'source: flatpak/base'],
+        'shared/flatpak-base': ['source: flatpak/base'],
         'shared/workstation-common': ['source: workstation/shared', 'current-workstation-dm-apply.service'],
         'shared/workstation-gnome': ['source: gnome/shared'],
         'alma9/gnome': ['source: gnome/alma9'],

@@ -179,15 +179,10 @@ modules:
     kargs:
       - mem_sleep_default=s2idle
 
-  # User tools. Install the /opt compatibility rule before Brave Origin.
+  # User tools.
   - type: brew
     nofile-limits: true
     brew-analytics: false
-
-  - type: files
-    files:
-      - source: workstation/user-tools
-        destination: /
 
   - type: containerfile
     snippets:

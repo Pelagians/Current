@@ -26,9 +26,3 @@ modules:
         - cockpit-files
         - cockpit-storaged
         - cockpit-podman
-
-  # Ship Ceph module-load settings everywhere. Only servers add host packages.
-  - type: files
-    files:
-      - source: ceph-host/shared
-        destination: /

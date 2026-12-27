@@ -8,8 +8,8 @@ Start with the [maintainer map](docs/maintainers/README.md) to find the owner of
 
 Before changing a layer, decide which role and tier should own that behavior.
 
-- shared low-level base behavior belongs in `recipes/layers/shared/core-base.yml`
-- shared cross-distro core tooling, Cockpit and Ceph settings belong in `recipes/layers/shared/core.yml`
+- shared low-level base behavior and Ceph module settings belong in `recipes/layers/shared/core-base.yml`
+- shared cross-distro core tooling and Cockpit belong in `recipes/layers/shared/core.yml`
 - shared k3s / PCP / Tailscale behavior belongs in `recipes/layers/shared/services.yml`
 - shared system policy belongs in `recipes/layers/shared/system-policy.yml`
 - workstation behavior belongs in `workstation-common`
