@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -17,7 +18,8 @@ build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 vm_spec = importlib.util.spec_from_file_location('installer_vm', ROOT / 'scripts/test-unified-installer-vm.py')
 vm = importlib.util.module_from_spec(vm_spec)
-vm_spec.loader.exec_module(vm)
+with patch.object(sys, 'path', [str(ROOT / 'scripts'), *sys.path]):
+    vm_spec.loader.exec_module(vm)
 policy_spec = importlib.util.spec_from_file_location('storage_policy', ROOT / 'installer/unified/storage-policy.py')
 policy = importlib.util.module_from_spec(policy_spec)
 policy_spec.loader.exec_module(policy)
@@ -495,6 +497,27 @@ class XFSMkfs(FSBlockDevMkfs):
         with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
             vm.inputs(self.root, 'a' * 40)
 
+    def test_arm_vm_binds_receipt_and_installer_console(self):
+        iso = self.root / 'current-installer-aarch64.iso'
+        iso.write_bytes(b'arm ISO')
+        digest = hashlib.sha256(iso.read_bytes()).hexdigest()
+        iso.with_suffix('.iso.sha256').write_text(digest + '  ' + iso.name + '\n')
+        receipt = self.root / 'build-inputs.txt'
+        receipt.write_text('revision=' + 'a'*40 + '\narchitecture=aarch64\npayload=' +
+                           self.env['CURRENT_INSTALLER_PAYLOAD_REF'] + '\nembedded_source=' +
+                           'localhost/current-bootstrap-payload:sha256-' + 'a'*64 + '\n')
+        with self.assertRaisesRegex(ValueError, 'payload'):
+            vm.inputs(self.root, 'a'*40, 'aarch64')
+        receipt.write_text(receipt.read_text().replace('bootstrap-x86_64', 'bootstrap-aarch64'))
+        _, _, inputs = vm.inputs(self.root, 'a'*40, 'aarch64')
+        ks = vm.kickstart(inputs, 'ephemeral', 8080, secure_boot=True)
+        self.assertIn('console=ttyAMA0,115200n8', ks)
+        self.assertIn('current-vm-attest.py aarch64 on', ks)
+        self.assertNotIn('ttyS0', ks)
+        for path in ('/installer-firmware.log', '/rebase-rollback-firmware.log'):
+            self.assertTrue(vm.allowed_evidence_path(path))
+        self.assertFalse(vm.allowed_evidence_path('/other-firmware.log'))
+
     def test_vm_kickstart_only_targets_new_virtual_disk(self):
         ks = vm.kickstart({'payload': 'pinned', 'embedded_source': 'bound'}, 'ephemeral', 8080)
         self.assertIn('ignoredisk --only-use=vda', ks)
@@ -709,6 +732,14 @@ class NativeEFI(unittest.TestCase):
     def test_systemd_announcement_is_optional_and_can_include_an_invocation_id(self):
         for text in (self.status.splitlines()[1], self.status.replace('.service', '.service; invocation ID: ' + 'a'*32)):
             self.assertTrue(self.check_bootloader(status=text)['passed'])
+
+    def test_active_shim_must_match_arm_machine(self):
+        with self.assertRaisesRegex(RuntimeError, 'active UEFI'):
+            vm.bootloader_summary(self.receipts(), 'aarch64')
+        rows = self.receipts(self.firmware.replace('shimx64', 'shimaa64'))
+        self.assertTrue(vm.bootloader_summary(rows, 'aarch64')['passed'])
+        with self.assertRaisesRegex(RuntimeError, 'active UEFI'):
+            vm.bootloader_summary(rows, 'x86_64')
 
     def test_removable_fallback_or_lost_firmware_entry_cannot_qualify(self):
         for firmware in (self.firmware.replace('Current: 000A', 'Current: 0001'),

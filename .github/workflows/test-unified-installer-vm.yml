@@ -3,6 +3,14 @@ name: Qualify unified installer in disposable UEFI VM
 on:
   workflow_dispatch:
     inputs:
+      architecture:
+        type: choice
+        options: [x86_64, aarch64]
+        default: x86_64
+      secure_boot:
+        type: boolean
+        description: Require enrolled firmware, SecureBoot enabled and guest kernel lockdown
+        default: false
       trace_login:
         type: boolean
         description: Observe failed D-Bus or logind startup on the disposable rebase guest
@@ -54,7 +62,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: installer-vm-${{ github.ref }}-${{ inputs.distribution || 'fedora' }}-${{ inputs.scenario || 'server-flow' }}-${{ inputs.channel || 'br-codex_unified-installer' }}-${{ inputs.desktop || 'gnome' }}-${{ inputs.target_distribution || 'none' }}-${{ inputs.target_desktop || 'auto' }}-${{ inputs.target_channel || 'same' }}
+  group: installer-vm-${{ github.ref }}-${{ inputs.architecture }}-${{ inputs.secure_boot }}-${{ inputs.distribution || 'fedora' }}-${{ inputs.scenario || 'server-flow' }}-${{ inputs.channel || 'br-codex_unified-installer' }}-${{ inputs.desktop || 'gnome' }}-${{ inputs.target_distribution || 'none' }}-${{ inputs.target_desktop || 'auto' }}-${{ inputs.target_channel || 'same' }}
   cancel-in-progress: true
 
 jobs:
@@ -106,8 +114,11 @@ jobs:
 
   uefi:
     if: ${{ inputs.scenario != 'cosmic-data-audit' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    runs-on: ${{ inputs.architecture == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ inputs.architecture == 'aarch64' && 350 || 90 }}
+    env:
+      VM_ARCH: ${{ inputs.architecture || 'x86_64' }}
+      SECURE_BOOT: ${{ inputs.secure_boot }}
     steps:
       - uses: actions/checkout@v7
       - name: Install test tools and inspect runner
@@ -117,7 +128,13 @@ jobs:
           sudo apt-get update
           # QMP screenshots use -display none; GTK, SPICE, audio and extra
           # storage backends are unnecessary. Keep firmware/ROMs explicit.
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf ipxe-qemu seabios python3-pexpect python3-pil tesseract-ocr tesseract-ocr-eng
+          case "$VM_ARCH" in
+            x86_64) tools=(qemu-system-x86 ovmf seabios) ;;
+            aarch64) tools=(qemu-system-arm qemu-efi-aarch64) ;;
+            *) exit 2 ;;
+          esac
+          sudo apt-get install -y --no-install-recommends "${tools[@]}" qemu-utils ipxe-qemu python3-pexpect python3-pil tesseract-ocr tesseract-ocr-eng
+          dpkg-query -W "${tools[@]}" qemu-system-common
           uname -a
           free -h
           df -h .
@@ -125,7 +142,7 @@ jobs:
           ls -l /dev/kvm || true
       - uses: actions/download-artifact@v4
         with:
-          name: current-installer-x86_64-experimental
+          name: current-installer-${{ env.VM_ARCH }}-experimental
           path: iso
           run-id: ${{ inputs.iso_run }}
           github-token: ${{ github.token }}
@@ -143,7 +160,8 @@ jobs:
           TARGET_CHANNEL: ${{ inputs.target_channel || '' }}
           IMAGE_REVISION: ${{ inputs.image_revision }}
         run: |
-          extra=()
+          extra=(--architecture "$VM_ARCH")
+          if [[ "$SECURE_BOOT" == true ]]; then extra+=(--secure-boot); fi
           if [[ "$TRACE_LOGIN" == true ]]; then extra+=(--trace-login); fi
           if [[ "$TRACE_INITRD" == true ]]; then extra+=(--trace-initrd); fi
           scenario="$SCENARIO"

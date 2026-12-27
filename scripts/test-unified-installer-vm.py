@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disposable x86 UEFI qualification. Never accepts an existing disk or block device.
+"""Disposable x86_64 and ARM64 UEFI qualification. Never accepts an existing disk or block device.
 
 The original ISO first boots without overrides for graphical evidence. A second
 boot uses its own GRUB/kernel/initrd with a test-only Kickstart over slirp HTTP.
@@ -23,6 +23,14 @@ import subprocess
 import threading
 import time
 import uuid
+
+import installer_vm_attest
+from installer_vm_firmware import firmware, qemu_args
+
+
+EFI_SUFFIX = {'x86_64': 'x64', 'aarch64': 'aa64'}
+SERIAL = {'x86_64': 'ttyS0', 'aarch64': 'ttyAMA0'}
+OCI_ARCH = {'x86_64': 'amd64', 'aarch64': 'arm64'}
 
 
 # Kernel audit records can split printf's marker between any two characters.
@@ -52,9 +60,9 @@ def allowed_evidence_path(path):
     fixed = {'/anaconda.log', '/storage.log', '/program.log', '/packaging.log',
              '/users.log', '/install-marker.log', '/install-error.log',
              '/storage-rejected.log', '/bootstrap-account-labels.log',
-             '/installer-account-diagnostics.log'}
+             '/installer-account-diagnostics.log', '/installer-firmware.log'}
     return path in fixed or re.fullmatch(
-        r'/(?:bootstrap|source|bootstrap-reboot|destination|destination-reboot|rollback|rebase-target|rebase-target-reboot|rebase-rollback|recovery-bootstrap|journal-final)-(?:markers|archive-verification|workstation-health|avahi-startup|bootloader)\.log',
+        r'/(?:bootstrap|source|bootstrap-reboot|destination|destination-reboot|rollback|rebase-target|rebase-target-reboot|rebase-rollback|recovery-bootstrap|journal-final)-(?:markers|archive-verification|workstation-health|avahi-startup|bootloader|firmware)\.log',
         path) is not None or re.fullmatch(
         r'/(?:source|rebase-target|rebase-target-reboot|rebase-rollback)-(?:before|after)-portal\.png', path) is not None or re.fullmatch(
         r'/(?:source|rebase-target|rebase-target-reboot|rebase-rollback)-(?:before-workstation-health|cosmic-shutdown)\.log', path) is not None
@@ -189,7 +197,7 @@ print(json.dumps(results))
 """
 
 
-def bootloader_summary(results):
+def bootloader_summary(results, arch='x86_64'):
     """Require a readable managed EFI deployment, including on older readers."""
     if (not isinstance(results, list) or len(results) != len(BOOTLOADER_PROBES)
             or any(not isinstance(row, dict) or row.get('command') != cmd
@@ -201,12 +209,12 @@ def bootloader_summary(results):
     package, firmware, before, status, after = (row['stdout'].strip() for row in results)
     if not package.startswith('bootupd-'):
         failures.append('missing bootupd package')
-    # OVMF can silently use the removable-media fallback. Both efibootmgr
+    # UEFI can silently use the removable-media fallback. Both efibootmgr
     # renderings (File(\EFI\...) and \EFI\...) must identify the active shim.
     current = re.findall(r'^BootCurrent: ([0-9A-F]{4})$', firmware, re.I | re.M)
     order = re.findall(r'^BootOrder: ([0-9A-F,]+)$', firmware, re.I | re.M)
     if (len(current) != 1 or len(order) != 1 or current[0].upper() not in order[0].upper().split(',')
-            or not re.search(rf'^Boot{current[0]}\* .+/(?:File\()?\\EFI\\fedora\\shimx64\.efi\)?$',
+            or not re.search(rf'^Boot{current[0]}\* .+/(?:File\()?\\EFI\\fedora\\shim{EFI_SUFFIX[arch]}\.efi\)?$',
                              firmware, re.I | re.M)):
         raise RuntimeError('The installed Fedora shim is not the active UEFI boot entry')
 
@@ -552,10 +560,12 @@ exit "$rc"
 '''
 
 
-def inputs(artifact, revision):
+def inputs(artifact, revision, arch='x86_64'):
     if not re.fullmatch(r'[0-9a-f]{40}', revision):
         raise ValueError('Expected a full source revision')
-    iso = artifact / 'current-installer-x86_64.iso'
+    if arch not in EFI_SUFFIX:
+        raise ValueError('Unsupported guest architecture')
+    iso = artifact / f'current-installer-{arch}.iso'
     if not iso.is_file() or iso.is_symlink():
         raise ValueError('Expected a regular original ISO')
     checksum = (artifact / (iso.name + '.sha256')).read_text().split()
@@ -566,10 +576,10 @@ def inputs(artifact, revision):
     if checksum[0] != digest:
         raise ValueError('ISO checksum mismatch')
     receipt = dict(line.split('=', 1) for line in (artifact / 'build-inputs.txt').read_text().splitlines() if '=' in line)
-    if receipt.get('revision') != revision or receipt.get('architecture') != 'x86_64':
+    if receipt.get('revision') != revision or receipt.get('architecture') != arch:
         raise ValueError('ISO source revision or architecture mismatch')
     payload = receipt.get('payload', '')
-    if not re.fullmatch(r'ghcr.io/pelagians/current-bootstrap-x86_64@sha256:[a-f0-9]{64}', payload):
+    if not re.fullmatch(rf'ghcr\.io/pelagians/current-bootstrap-{arch}@sha256:[a-f0-9]{{64}}', payload):
         raise ValueError('Unexpected bootstrap payload')
     source = 'localhost/current-bootstrap-payload:sha256-' + payload.split('@sha256:')[1]
     if receipt.get('embedded_source') != source:
@@ -577,7 +587,10 @@ def inputs(artifact, revision):
     return iso.resolve(), digest, receipt
 
 
-def kickstart(receipt, password, port, scenario='server-flow'):
+def kickstart(receipt, password, port, scenario='server-flow', secure_boot=False):
+    arch = receipt.get('architecture', 'x86_64')
+    mode = 'on' if secure_boot else 'off'
+    attest = base64.b64encode(Path(installer_vm_attest.__file__).read_bytes()).decode()
     partitioning = ' --type=btrfs' if scenario == 'reject-btrfs' else ''
     # Graphical Anaconda keeps correctable storage errors in its summary screen;
     # %onerror is reserved for fatal errors. Observe its real validation log
@@ -610,11 +623,15 @@ ignoredisk --only-use=vda
 zerombr
 clearpart --all --initlabel --drives=vda
 autopart{partitioning}
-bootloader --append="console=tty0 console=ttyS0,115200n8"
+bootloader --append="console=tty0 console={SERIAL[arch]},115200n8"
 bootc --source-imgref containers-storage:{receipt['embedded_source']} --target-imgref {receipt['payload']}
 reboot --eject
 {observer}
 %post --nochroot
+# Capture the installer kernel separately, before the first installed boot.
+echo {attest} | base64 -d > /tmp/current-vm-attest.py
+python3 /tmp/current-vm-attest.py {arch} {mode} > /tmp/installer-firmware.log
+curl -fsS --max-time 30 --data-binary @/tmp/installer-firmware.log http://10.0.2.2:{port}/installer-firmware.log
 for f in /tmp/anaconda.log /tmp/storage.log /tmp/program.log /tmp/packaging.log /tmp/users.log; do
   test ! -f "$f" || curl -sS --max-time 10 --data-binary @"$f" http://10.0.2.2:{port}/$(basename "$f")
 done
@@ -688,34 +705,27 @@ class QMP:
 
 
 class VM:
-    def __init__(self, root, evidence, iso, accel):
+    def __init__(self, root, evidence, iso, accel, arch, secure_boot):
+        self.arch, self.secure_boot = arch, secure_boot
+        self.code, self.variables = firmware(arch, secure_boot)
         self.root, self.evidence, self.iso, self.accel = root, evidence, iso, accel
         self.process = None
         self.serial = None
         self.qmp = None
         self.disk = root / 'disposable.qcow2'
         subprocess.run(['qemu-img', 'create', '-f', 'qcow2', str(self.disk), '64G'], check=True)
-        shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', root / 'vars.fd')
+        shutil.copyfile(self.variables, root / 'vars.fd')
 
     def start(self, label, cd=True):
         import pexpect.fdpexpect
         for name in ('qmp', 'serial'):
             (self.root / name).unlink(missing_ok=True)
-        args = ['qemu-system-x86_64', '-machine', 'q35,accel=' + self.accel,
-                '-cpu', 'host' if self.accel == 'kvm' else 'max', '-smp', '4', '-m', '8192',
-                '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
-                '-drive', 'if=pflash,format=raw,file=' + str(self.root / 'vars.fd'),
-                '-drive', 'if=virtio,format=qcow2,file=' + str(self.disk),
-                '-device', 'virtio-vga', '-display', 'none',
-                '-device', 'qemu-xhci', '-device', 'usb-tablet',
-                '-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,id=nic0',
+        args = qemu_args(self.arch, self.secure_boot, self.accel, self.code,
+                         self.root, self.disk, self.iso, cd)
+        args += ['-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,id=nic0',
                 '-qmp', 'unix:' + str(self.root / 'qmp') + ',server=on,wait=off',
                 '-chardev', 'socket,id=serial,path=' + str(self.root / 'serial') + ',server=on,wait=off',
                 '-serial', 'chardev:serial']
-        if cd:
-            args += ['-cdrom', str(self.iso), '-boot', 'order=d']
-        else:
-            args += ['-boot', 'order=c']
         self.process = subprocess.Popen(args, stdout=(self.evidence / (label + '-qemu.log')).open('w'), stderr=subprocess.STDOUT)
         self.qmp = QMP(self.root / 'qmp')
         serial_socket = socket.socket(socket.AF_UNIX)
@@ -752,9 +762,12 @@ class VM:
 
 def run(args):
     import pexpect
-    if platform.machine() != 'x86_64':
-        raise RuntimeError('Use a native x86_64 VM host for this qualification harness')
-    iso, digest, receipt = inputs(args.artifact, args.revision)
+    arch = args.architecture
+    if platform.machine() != arch:
+        raise RuntimeError('Use a native ' + arch + ' runner for this qualification harness')
+    suffix, console = EFI_SUFFIX[arch], SERIAL[arch]
+    mode = 'on' if args.secure_boot else 'off'
+    iso, digest, receipt = inputs(args.artifact, args.revision, arch)
     root = args.output.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     evidence = root / 'evidence'
@@ -771,7 +784,22 @@ def run(args):
         print(message, flush=True)
     accel = 'kvm' if os.access('/dev/kvm', os.R_OK | os.W_OK) else 'tcg'
     report['acceleration'] = accel
-    record('Using ' + accel + '; firmware Secure Boot disabled for this test')
+    report['secure_boot_requested'] = args.secure_boot
+    report['firmware'] = {}
+    record(f'Using {accel} on {arch}, requested Secure Boot {mode}')
+
+    def check_firmware(stage):
+        data = json.loads((evidence / (stage + '-firmware.log')).read_text())
+        installer_vm_attest.validate(data, arch, args.secure_boot)
+        previous = {item['boot_id'] for item in report['firmware'].values()}
+        if stage == 'journal-final':
+            if data != report['firmware']['recovery-bootstrap']:
+                raise RuntimeError('Final verification changed boot identity')
+        elif data['boot_id'] in previous:
+            raise RuntimeError('Stale firmware evidence at ' + stage)
+        report['firmware'][stage] = data
+
+
     if shutil.disk_usage(root).free < 18 * 1024**3:
         raise RuntimeError('Need at least 18 GiB free for disposable installation/staging')
     password = secrets.token_hex(16)
@@ -807,9 +835,12 @@ def run(args):
         def log_message(self, *unused):
             pass
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    ks = kickstart(receipt, password, server.server_port, args.scenario).encode()
+    ks = kickstart(receipt, password, server.server_port, args.scenario, args.secure_boot).encode()
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    vm = VM(root, evidence, iso, accel)
+    vm = VM(root, evidence, iso, accel, arch, args.secure_boot)
+    report['firmware_files'] = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                                for path in (vm.code, vm.variables)}
+    slow = accel == 'tcg'
     graphical_password_pending = False
     cosmic_stages = []
     try:
@@ -820,11 +851,11 @@ def run(args):
             record('Original ISO UEFI screenshot captured at ' + str(seconds * 45) + ' seconds (requires visual review)')
         vm.stop()
         # Fresh firmware variables prevent the preceding boot changing selection.
-        shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', root / 'vars.fd')
+        shutil.copyfile(vm.variables, root / 'vars.fd')
         vm.start('installation')
         # Firmware/GRUB timing varies across runners. Wait for the rendered menu
         # rather than sending keys while OVMF is still selecting the boot device.
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + (480 if slow else 120)
         while time.monotonic() < deadline:
             vm.screenshot('grub-wait')
             try:
@@ -841,7 +872,7 @@ def run(args):
                 break
             time.sleep(2)
         else:
-            raise RuntimeError('UEFI did not reach the Current GRUB menu within 120 seconds')
+            raise RuntimeError('UEFI did not reach the Current GRUB menu before the deadline')
         vm.qmp.keys('c')
         # This ISO's GRUB already exposes the firmware serial console. Do not
         # mix queued emulated keystrokes with serial commands or consume a stale
@@ -859,15 +890,15 @@ def run(args):
         trace = ' rd.systemd.log_level=debug rd.systemd.log_target=console rd.systemd.show_status=1 rd.plymouth=0' if args.trace_initrd else ''
         grub('linux (cd0)/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Current-Installer '
                            f'inst.ks=http://10.0.2.2:{server.server_port}/test.ks inst.graphical '
-                           'ip=dhcp console=tty0 console=ttyS0,115200n8 selinux=1 enforcing=0' + trace)
+                           f'ip=dhcp console=tty0 console={console},115200n8 selinux=1 enforcing=0' + trace)
         grub('initrd (cd0)/images/pxeboot/initrd.img')
         vm.serial.send('boot\r')
-        if vm.serial.expect(['Linux version', 'error:'], timeout=120):
+        if vm.serial.expect(['Linux version', 'error:'], timeout=420 if slow else 120):
             raise RuntimeError('GRUB could not start the installation kernel')
         record('Installation kernel started through original ISO UEFI GRUB with test-only Kickstart answers')
         # Keep reading serial output and preserve screenshots even on installer failure.
         next_trace = time.monotonic() + 85
-        deadline = time.monotonic() + (600 if args.scenario == 'reject-btrfs' else 1800)
+        deadline = time.monotonic() + (600 if args.scenario == 'reject-btrfs' else 5400 if slow else 1800)
         while time.monotonic() < deadline:
             result = vm.serial.expect(['current-vm login:', pexpect.TIMEOUT, pexpect.EOF], timeout=45)
             vm.screenshot('installation-latest')
@@ -901,6 +932,7 @@ def run(args):
             raise RuntimeError('Installation/login deadline exceeded; inspect Anaconda logs and screenshot')
         if not (evidence / 'install-marker.log').exists():
             raise RuntimeError('Login seen without successful Anaconda post-install evidence')
+        check_firmware('installer')
         record('Anaconda reached post-install and rebooted into an authenticated login')
 
         def login(bootstrap, recovery=False):
@@ -989,11 +1021,15 @@ def run(args):
         report['bootloader'] = {}
 
         def diagnostics(stage, distribution=None, verify_deferred=False):
+            command(f'sudo python3 ~/.local/bin/current-vm-attest {arch} {mode} > ~/current-vm-firmware.json; rc=$?; '
+                    'curl -fsS --max-time 30 --data-binary @"$HOME/current-vm-firmware.json" '
+                    f'http://10.0.2.2:{server.server_port}/{stage}-firmware.log && test "$rc" = 0')
+            check_firmware(stage)
             # Keep optional/version-dependent probes nonfatal, but retain each
             # status. Session execution and cross-boot marker retention below
             # are assertions, not an interpretation of warning text.
             probes = [
-                'rpm -q shim-x64 grub2-efi-x64',
+                f'rpm -q shim-{suffix} grub2-efi-{suffix}',
                 'systemctl cat bootloader-update.service; sudo journalctl -b -u bootloader-update.service -u bootupd.service --no-pager',
                 'sudo find /boot/efi/EFI /usr/lib/bootupd/updates/EFI /usr/lib/efi -type f -exec sha256sum {} +; sudo cat /boot/bootupd-state.json',
                 'rpm -q systemd systemd-pam pam dracut ostree bootc; uname -r',
@@ -1040,8 +1076,8 @@ def run(args):
                         ' > ~/current-vm-bootloader.json && curl -fsS --max-time 30 '
                         '--data-binary @"$HOME/current-vm-bootloader.json" http://10.0.2.2:' +
                         str(server.server_port) + '/' + name, timeout=180)
-                report['bootloader'][stage] = bootloader_summary(json.loads((evidence / name).read_text()))
-                command('sudo test -s /boot/efi/EFI/fedora/shimx64.efi && sudo test -s /boot/efi/EFI/fedora/grubx64.efi')
+                report['bootloader'][stage] = bootloader_summary(json.loads((evidence / name).read_text()), arch)
+                command(f'sudo test -s /boot/efi/EFI/fedora/shim{suffix}.efi && sudo test -s /boot/efi/EFI/fedora/grub{suffix}.efi')
                 if args.expect_locale:
                     program = ('import locale, shlex\nfrom pathlib import Path\n'
                                'values=dict(item.split("=",1) for item in shlex.split(Path("/etc/locale.conf").read_text(), comments=True) if "=" in item)\n'
@@ -1387,7 +1423,9 @@ def run(args):
         def booted(stage):
             document = bootc_document(command('sudo bootc status --json'))
             slot = document['status']['booted']['image']
-            if stage not in ('bootstrap', 'rollback') and slot['image'].get('signature') != 'containerPolicy':
+            if slot.get('architecture') != OCI_ARCH[arch]:
+                raise RuntimeError('Incorrect native image architecture at ' + stage)
+            if stage not in ('bootstrap', 'bootstrap-reboot', 'rollback') and slot['image'].get('signature') != 'containerPolicy':
                 raise RuntimeError('Booted destination lacks enforced signature policy')
             report.setdefault('booted_images', {})[stage] = slot
             return slot
@@ -1398,7 +1436,7 @@ def run(args):
 
         def reboot_to(stage, distribution, expected, desktop=None):
             request_reboot()
-            vm.serial.expect('current-vm login:', timeout=600)
+            vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
             recovery = stage == 'recovery-bootstrap'
             if login(recovery, recovery=recovery) != recovery:
                 raise RuntimeError('Unexpected bootstrap setup wizard on ' + stage)
@@ -1431,17 +1469,21 @@ def run(args):
         command('test -d /sys/firmware/efi && id && nmcli -t -f STATE general && systemctl is-active NetworkManager')
         command("printf 'retained-user-data\\n' > ~/current-sentinel; sha256sum ~/current-sentinel")
         command('mkdir -p ~/.local/bin')
+        put_guest('~/.local/bin/current-vm-attest', Path(installer_vm_attest.__file__).read_text())
         put_guest('~/.local/bin/current-vm-workstation-health', Path('scripts/qualify-workstation-health.py').read_text())
         command('sudo python3 ~/.local/bin/current-vm-workstation-health --installer-diagnostics > ~/current-vm-installer-accounts.log && curl -fsS --max-time 30 --data-binary @"$HOME/current-vm-installer-accounts.log" http://10.0.2.2:' + str(server.server_port) + '/installer-account-diagnostics.log')
         command('sudo python3 ~/.local/bin/current-vm-workstation-health --labels-only > ~/current-vm-bootstrap-labels.json && curl -fsS --max-time 30 --data-binary @"$HOME/current-vm-bootstrap-labels.json" http://10.0.2.2:' + str(server.server_port) + '/bootstrap-account-labels.log')
         command('id -u > ~/current-original-uid; sudo sh -c \'sha256sum /etc/NetworkManager/system-connections/*\' > ~/current-network-hashes')
         # Test-only persistent journal retains shutdown-time finalization errors.
         command('sudo mkdir -p /var/log/journal && sudo systemd-tmpfiles --create --prefix /var/log/journal && sudo journalctl --flush')
+        bootstrap_image = booted('bootstrap')
         diagnostics('bootstrap')
         if args.scenario == 'bootstrap-reboot':
             request_reboot()
-            vm.serial.expect('current-vm login:', timeout=600)
+            vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
             login(True)
+            if boot_identity(booted('bootstrap-reboot')) != boot_identity(bootstrap_image):
+                raise RuntimeError('Unexpected bootstrap image after reboot')
             diagnostics('bootstrap-reboot')
             command('test -e /usr/share/current/bootstrap && test "$(getenforce)" = Enforcing && test "$(cat ~/current-sentinel)" = retained-user-data && sudo sha256sum -c ~/current-network-hashes')
             vm.serial.logfile_read.flush()
@@ -1453,13 +1495,12 @@ def run(args):
             require_bootloader_health(report['bootloader'])
             report['status'] = 'passed-bootstrap-reboot'
             return
-        bootstrap_image = booted('bootstrap')
         if args.trace_login:
-            put_guest('~/current-vm-login.service', login_probe())
+            put_guest('~/current-vm-login.service', login_probe().replace('ttyS0', console))
             command('sudo install -m 0644 ~/current-vm-login.service /etc/systemd/system/current-vm-login.service && sudo systemctl enable current-vm-login.service')
             # The console login resets the tty. Forward from the journal too
             # so early manager errors survive even if PAM rejects the session.
-            command('sudo mkdir -p /etc/systemd/journald.conf.d && printf "[Journal]\\nForwardToConsole=yes\\nMaxLevelConsole=warning\\nTTYPath=/dev/ttyS0\\n" | sudo tee /etc/systemd/journald.conf.d/99-current-vm-trace.conf')
+            command(f'sudo mkdir -p /etc/systemd/journald.conf.d && printf "[Journal]\\nForwardToConsole=yes\\nMaxLevelConsole=warning\\nTTYPath=/dev/{console}\\n" | sudo tee /etc/systemd/journald.conf.d/99-current-vm-trace.conf')
         if args.scenario == 'workstation-flow':
             command('mkdir -p ~/.local/bin ~/.config/autostart')
             put_guest('~/.local/bin/current-vm-qualify-workstation', Path('scripts/qualify-workstation-boot.sh').read_text(), True)
@@ -1489,7 +1530,7 @@ def run(args):
         vm.qmp.call('set_link', name='nic0', up=True)
         time.sleep(10)
         vm.serial.sendline('y')
-        outcome = vm.serial.expect(['Validated destination staged:', 'Setup failed:'], timeout=2400)
+        outcome = vm.serial.expect(['Validated destination staged:', 'Setup failed:'], timeout=5400 if slow else 2400)
         if outcome:
             vm.serial.expect('Retry this selection without repeating the questionnaire?', timeout=60)
             vm.serial.sendline('n')
@@ -1500,7 +1541,7 @@ def run(args):
         command('sudo current setup status; sudo bootc status --json')
         record('Real wizard staged a signature-enforced destination; completion still pending')
         request_reboot()
-        vm.serial.expect('current-vm login:', timeout=600)
+        vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
         returned_to_bootstrap = login(False)
         if returned_to_bootstrap:
             command('sudo bootc status --json; sudo current setup reconcile; sudo systemctl --failed --no-pager; sudo journalctl -b -1 -u ostree-finalize-staged.service --no-pager; sudo journalctl -b -u ostree-boot-complete.service --no-pager; sudo sh -c \'cat /boot/loader/entries/*.conf\'; true')
@@ -1540,7 +1581,7 @@ def run(args):
             target_name = target_distribution + '-' + (target_desktop or 'server')
             staged = command(shlex.join(['sudo', 'current', 'rebase', '--image', target_name,
                                          '--channel', args.target_channel or args.channel,
-                                         '--revision', args.image_revision]), timeout=3600)
+                                         '--revision', args.image_revision]), timeout=5400 if slow else 3600)
             (evidence / 'rebase-staging.log').write_text(staged)
             target = staged_rebase(staged, target_name, args.image_revision)
             report['rebase_target'] = target
@@ -1584,7 +1625,7 @@ def run(args):
         if args.distribution == 'alma9':
             # Separate ordinary Alma 9 shutdown from a cross-version rebase.
             request_reboot()
-            vm.serial.expect('current-vm login:', timeout=600)
+            vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
             if login(False):
                 raise RuntimeError('Ordinary destination reboot unexpectedly returned to bootstrap')
             command('sudo -v')
@@ -1592,7 +1633,7 @@ def run(args):
             command('sudo current setup; test ! -e /usr/share/current/bootstrap && test "$(getenforce)" = Enforcing')
         command('sudo bootc rollback')
         request_reboot()
-        vm.serial.expect('current-vm login:', timeout=600)
+        vm.serial.expect('current-vm login:', timeout=1500 if slow else 600)
         login(True, recovery=True)
         if boot_identity(booted('rollback')) != boot_identity(bootstrap_image):
             raise RuntimeError('Rollback did not return to the original bootstrap')
@@ -1635,6 +1676,8 @@ def run(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--architecture', choices=EFI_SUFFIX, default='x86_64')
+    parser.add_argument('--secure-boot', action='store_true', help='Require enrolled UEFI and active kernel lockdown')
     parser.add_argument('--artifact', type=Path, required=True)
     parser.add_argument('--revision', required=True)
     parser.add_argument('--output', type=Path, required=True, help='New directory; existing paths refused')
