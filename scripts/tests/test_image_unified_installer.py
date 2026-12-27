@@ -77,6 +77,11 @@ class UnifiedISO(unittest.TestCase):
         core = dict(event, SYSLOG_IDENTIFIER='systemd-coredump',
                     COREDUMP_EXE='/usr/bin/cosmic-panel', COREDUMP_SIGNAL='6')
         self.assertFalse(vm.cosmic_shutdown_summary(native(core))['passed'])
+        welcome = dict(event, SYSLOG_IDENTIFIER='systemd', MESSAGE=(
+            'app-com.system76.CosmicInitialSetup@autostart.service: Main process exited, code=dumped, status=11/SEGV'))
+        self.assertFalse(vm.cosmic_shutdown_summary(native(welcome))['passed'])
+        clean = dict(welcome, MESSAGE='app-com.system76.CosmicInitialSetup@autostart.service: Consumed 2.976s CPU time.')
+        self.assertTrue(vm.cosmic_shutdown_summary(native(clean))['passed'])
         unrelated = dict(core, COREDUMP_EXE='/usr/bin/unrelated')
         self.assertTrue(vm.cosmic_shutdown_summary(native(unrelated))['passed'])
         for text in ('', '[]', native(dict(event, _BOOT_ID=None)),

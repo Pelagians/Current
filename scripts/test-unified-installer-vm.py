@@ -222,7 +222,7 @@ def cosmic_shutdown_summary(text):
     boots = {event.get('_BOOT_ID') for event in events}
     if len(boots) != 1 or not re.fullmatch(r'[0-9a-f]{32}', next(iter(boots)) or ''):
         raise RuntimeError('COSMIC shutdown journal spans missing or inconsistent boots')
-    panics, cores, keyboard_errors, disconnects = [], [], [], 0
+    panics, cores, keyboard_errors, welcome_failures, disconnects = [], [], [], [], 0
     for event in events:
         message = event.get('MESSAGE', '')
         if isinstance(message, list):
@@ -237,12 +237,19 @@ def cosmic_shutdown_summary(text):
                 disconnects += 1
             if 'Cannot enable EI keyboard:' in message:
                 keyboard_errors.append(dict(timestamp=event.get('__REALTIME_TIMESTAMP'), message=message))
+        # Finish can write its marker before Wayland teardown crashes.
+        # The user manager reports failed exits even if no core is retained.
+        if (event.get('SYSLOG_IDENTIFIER') == 'systemd'
+                and message.startswith('app-com.system76.CosmicInitialSetup@autostart.service: ')
+                and ('Main process exited,' in message or 'Failed with result' in message)):
+            welcome_failures.append(dict(timestamp=event.get('__REALTIME_TIMESTAMP'), message=message))
         if event.get('COREDUMP_EXE') and 'cosmic' in str(event['COREDUMP_EXE']).lower():
             cores.append(dict(executable=event['COREDUMP_EXE'], signal=event.get('COREDUMP_SIGNAL'),
                               timestamp=event.get('__REALTIME_TIMESTAMP')))
     return dict(boot_id=next(iter(boots)), records=len(events), panics=panics, coredumps=cores,
                 keyboard_errors=keyboard_errors, wayland_dispatch_errors=disconnects,
-                passed=not panics and not cores and not keyboard_errors)
+                welcome_failures=welcome_failures,
+                passed=not panics and not cores and not keyboard_errors and not welcome_failures)
 
 
 def bootc_document(output):
@@ -1478,7 +1485,7 @@ def run(args):
                     raise RuntimeError('Collected COSMIC journal differs from the authenticated boot identity')
                 report.setdefault('cosmic_shutdown', {})[completed_stage] = dict(summary, journal=name)
             if any(not summary['passed'] for summary in report.get('cosmic_shutdown', {}).values()):
-                raise RuntimeError('Native COSMIC panic or coredump in a completed session boot; inspect cosmic-shutdown journals')
+                raise RuntimeError('COSMIC session failed the welcome, keyboard, panic or core checks. Inspect cosmic-shutdown journals')
             vm.serial.logfile_read.flush()
             serial = (evidence / 'installation-serial.log').read_bytes()[shutdown_start:].decode('utf-8', errors='replace')
             report['shutdown'] = shutdown_summary(serial, 5)
