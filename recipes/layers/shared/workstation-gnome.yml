@@ -1,9 +1,6 @@
 ---
 modules:
   # GNOME-specific workstation layer on top of `workstation-common`.
-  # Keep distro-specific GNOME drift in
-  # `recipes/layers/alma9/gnome.yml` and
-  # `recipes/layers/alma10/gnome.yml`.
   - type: dnf
     repos:
       cleanup: true

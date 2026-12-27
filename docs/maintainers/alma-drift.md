@@ -7,7 +7,7 @@ These are the intentional lane differences that remain between the Alma distro l
 - provides standard and NVIDIA open server/GNOME/COSMIC/KDE candidates on x64 and ARM
 - retains the proprietary NVIDIA 580 compatibility lane on x64
 - ARM has no equivalent prebuilt proprietary R580 module-stream contract
-- pins version 9 for standard and open recipes and for KDE R580
+- pins version 9 for all recipes
 
 The internal layer file now matches the public lane naming: `recipes/layers/alma9/nvidia-580.yml`.
 

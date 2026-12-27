@@ -70,9 +70,7 @@ GNOME workstation is:
 
 Alma 9 keeps its extra GNOME delta in `recipes/layers/alma9/gnome.yml`.
 
-Alma 10 keeps only shell-version-specific dconf drift in `recipes/layers/alma10/gnome.yml`.
-
-Fedora no longer needs a dedicated GNOME layer because the shared GNOME layers already cover its supported delta.
+Alma 10 and Fedora share the native Ptyxis favorite and Ctrl+Alt+T shortcut.
 
 ## COSMIC layering
 

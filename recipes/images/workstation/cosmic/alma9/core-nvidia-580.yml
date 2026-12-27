@@ -2,7 +2,7 @@
 name: alma9-cosmic-nvidia-580
 description: Current AlmaLinux 9 COSMIC workstation image for the NVIDIA 580 lane.
 base-image: quay.io/almalinuxorg/almalinux-bootc
-image-version: latest
+image-version: 9
 platforms:
   - linux/amd64
 modules:

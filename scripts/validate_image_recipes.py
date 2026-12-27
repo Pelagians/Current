@@ -21,6 +21,8 @@ def validate_recipe(row, platforms):
     text = recipe.read_text(encoding='utf-8')
     if f"name: {image}\n" not in text:
         die(f"{recipe}: recipe name must match manifest image")
+    if alma and f"image-version: {platform.removeprefix('alma')}" not in text.splitlines():
+        die(f"{image}: pin the base image to the AlmaLinux major version")
     if set(re.findall(r'^  - (linux/\S+)$', text, re.M)) != platforms:
         die(f"{image} must explicitly select {platforms}")
 
@@ -57,8 +59,7 @@ def validate_recipe(row, platforms):
         check(f'shared/workstation-{environment}', desktop == environment)
 
     check('shared/workstation-gnome-modern', desktop == 'gnome' and platform != 'alma9')
-    for distro in ('alma9', 'alma10'):
-        check(f'{distro}/gnome', desktop == 'gnome' and platform == distro)
+    check('alma9/gnome', desktop == 'gnome' and platform == 'alma9')
     for family in ('alma', 'fedora'):
         check(f'{family}/cosmic', desktop == 'cosmic' and platform.startswith(family),
               before='shared/workstation-cosmic')
@@ -130,6 +131,8 @@ def validate_layers(used):
         'shared/nvidia-base': ['pcp-pmda-nvidia-gpu', 'current-pcp-nvidia-pmda-apply.service'],
         'shared/flatpak-base': ['source: flatpak/cleanup', 'source: flatpak/base'],
         'shared/workstation-common': ['source: workstation/shared', 'current-workstation-dm-apply.service'],
+        'shared/workstation-gnome': ['source: gnome/shared'],
+        'alma9/gnome': ['source: gnome/alma9'],
         'shared/workstation-kde': ['xdg-desktop-portal-kde'],
     }.items():
         layer = LAYERS / f'{name}.yml'
