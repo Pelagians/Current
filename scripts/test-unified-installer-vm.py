@@ -891,6 +891,9 @@ def run(args):
             # status. Session execution and cross-boot marker retention below
             # are assertions, not an interpretation of warning text.
             probes = [
+                'rpm -q bootupd shim-x64 grub2-efi-x64; sudo efibootmgr -v; sudo bootupctl status',
+                'systemctl cat bootloader-update.service; sudo journalctl -b -u bootloader-update.service --no-pager',
+                'sudo find /boot/efi/EFI /usr/lib/bootupd/updates/EFI -type f -exec sha256sum {} +; sudo cat /boot/bootupd-state.json',
                 'rpm -q systemd systemd-pam pam dracut ostree bootc; uname -r',
                 'rpm -q glibc-minimal-langpack glibc-langpack-en glibc-all-langpacks; cat /etc/locale.conf; localectl status; locale -a | head -15',
                 'systemctl --failed --no-pager; systemctl --user --failed --no-pager',
@@ -925,6 +928,9 @@ def run(args):
                 for probe in probes:
                     output.write('$ ' + probe + '\n')
                     output.write(command('(' + probe + "); rc=$?; printf '\\nPROBE_RC=%s\\n' \"$rc\"; true", timeout=180))
+                # Anaconda installs a Fedora EFI boot entry. A fallback to the
+                # removable media loader would conceal a broken rollback path.
+                command('sudo test -s /boot/efi/EFI/fedora/shimx64.efi && sudo test -s /boot/efi/EFI/fedora/grubx64.efi')
                 if args.expect_locale:
                     program = ('import locale, shlex\nfrom pathlib import Path\n'
                                'values=dict(item.split("=",1) for item in shlex.split(Path("/etc/locale.conf").read_text(), comments=True) if "=" in item)\n'
