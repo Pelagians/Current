@@ -547,6 +547,10 @@ class XFSMkfs(FSBlockDevMkfs):
         ks = vm.kickstart(inputs, 'ephemeral', 8080, secure_boot=True)
         self.assertIn('console=ttyAMA0,115200n8', ks)
         self.assertIn('current-vm-attest.py aarch64 on', ks)
+        observer = ks.split('%pre\n', 1)[1].split('%end', 1)[0]
+        subprocess.run(['bash', '-n'], input=observer, text=True, check=True)
+        self.assertIn('/tmp/anaconda.log', observer)
+        self.assertNotIn('/dev/', observer.replace('/dev/null', ''))
         self.assertNotIn('ttyS0', ks)
         for path in ('/installer-firmware.log', '/rebase-rollback-firmware.log'):
             self.assertTrue(vm.allowed_evidence_path(path))

@@ -624,6 +624,20 @@ done
 ' </dev/null >/tmp/current-validation-observer.log 2>&1 &
 %end
 ''' if scenario == 'reject-btrfs' else ''
+    if arch == 'aarch64' and not observer:
+        # A failed graphical startup can leave Anaconda waiting for input
+        # without invoking %onerror. Preserve the pre-install logs in that case.
+        observer = f'''%pre
+nohup sh -c '
+while ! test -f /tmp/current-vm-attest.py; do
+  for f in /tmp/anaconda.log /tmp/storage.log /tmp/program.log; do
+    test ! -s "$f" || curl -fsS --max-time 20 --data-binary @"$f" http://10.0.2.2:{port}/$(basename "$f")
+  done
+  sleep 120
+done
+' </dev/null >/tmp/current-progress.log 2>&1 &
+%end
+'''
     return f'''# TEST ONLY: vda is a newly created QEMU disk. Never install this on hardware.
 graphical
 lang en_US.UTF-8
@@ -916,6 +930,8 @@ def run(args):
         # Only the automated boot uses a serial console. Surface the last
         # initrd job if a guest stalls before Anaconda starts.
         trace = ' rd.systemd.log_level=debug rd.systemd.log_target=console rd.systemd.show_status=1 rd.plymouth=0' if args.trace_initrd else ''
+        if slow:
+            trace += ' inst.xtimeout=600'
         grub('linux (cd0)/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Current-Installer '
                            f'inst.ks=http://10.0.2.2:{server.server_port}/test.ks inst.graphical '
                            f'ip=dhcp console=tty0 console={console},115200n8 selinux=1 enforcing=0' + trace)
@@ -961,6 +977,10 @@ def run(args):
             raise RuntimeError('Installation/login deadline exceeded; inspect Anaconda logs and screenshot')
         if not (evidence / 'install-marker.log').exists():
             raise RuntimeError('Login seen without successful Anaconda post-install evidence')
+        anaconda = (evidence / 'anaconda.log').read_text(errors='replace')
+        if 'Starting event loop for hub SummaryHub' not in anaconda or 'Wayland startup failed' in anaconda:
+            raise RuntimeError('No graphical Anaconda summary on the automated boot')
+        report['graphical_anaconda'] = True
         check_firmware('installer')
         record('Anaconda reached post-install and rebooted into an authenticated login')
 
