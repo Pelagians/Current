@@ -31,6 +31,12 @@ the recorded digests, separate from branch index publication.
 | Fedora 45 GNOME | Alma 10 KDE | [52038215047](https://github.com/Pelagians/Current/actions/runs/52038215047) | `cc3e16b1` |
 | Fedora 45 KDE | Alma 10 GNOME | [52038670146](https://github.com/Pelagians/Current/actions/runs/52038670146) | `cc3e16b1` |
 
+The [shared branch KDE run](https://github.com/Pelagians/Current/actions/runs/52058159368)
+also passed Fedora 45 KDE → Alma 9 KDE, a target reboot and exact rollback,
+with four password logins. Its [published image digests](unified-installer.md#shared-branch-publication-and-follow-up-runs)
+come from a separate build. This brings the total to 12 workstation routes
+and 48 graphical logins across the passing runs.
+
 ### What still needs qualification
 
 - **Alma 10 COSMIC welcome is intermittent.** In [52039050481](https://github.com/Pelagians/Current/actions/runs/52039050481)

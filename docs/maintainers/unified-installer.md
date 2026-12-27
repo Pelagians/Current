@@ -58,6 +58,32 @@ copied artifacts.
 See the [workstation runs](workstation-rebase-qualification.md#setup-api-2-graphical-runs)
 for the separate graphical login, onboarding and rollback results.
 
+### Shared branch publication and follow-up runs
+
+[Build 52042202871](https://github.com/Pelagians/Current/actions/runs/52042202871)
+at `41c7c10ae3cb1be1e07eda11d75a21dfec961f6f` passed 32 x86_64 and
+28 aarch64 builds, including 15 KDE variants. The [publication job](https://github.com/Pelagians/Current/actions/runs/52042202871/job/160932992334)
+signed the complete indexes on `br-codex_unified-installer`. A second
+registry check matched the 32 indexes, 60 child digests and native build
+identities, and 28 ARM aliases against the same run's receipts. Cosign
+verified all 32 index signatures against the repository key. The ISO pin and
+all 12 booted native VM images below also passed independent signature checks.
+
+Two additional UEFI/KVM runs used the same API 2 ISO with this shared
+channel and harness `a243ebff`. All four booted image digests matched the
+published x86_64 children at source, target, ordinary target reboot and
+rollback. Both runs passed five shutdowns and bootstrap recovery.
+
+| Run | Source digest | Target digest |
+| --- | --- | --- |
+| [Fedora KDE → Alma 9 KDE](https://github.com/Pelagians/Current/actions/runs/52058159368) | `sha256:ad7cb4cbd2542400b15019d2bf23f9fe05093b65c9f40c46dd15b430306e541d` | `sha256:d06b1c8089d655675c8c095a2c50af10e215701ad6cc5ef479168c0a591740a7` |
+| [Alma 10 server → Alma 9 server](https://github.com/Pelagians/Current/actions/runs/52058160561) | `sha256:9d25816751ff936add4338603eb53d297cf2af1ceef6bd38e471cd0f27081ddf` | `sha256:551334c541b6707f8132bcc025f1bbd05d1abb411221be6e06193424806e1b84` |
+
+The shared KDE run adds four real SDDM logins and reproduced the older
+bootstrap's bootupd reader failure after Fedora 45. The server run retained
+the Fedora firmware entry with no failed updater unit. Other shared digests
+still require boot testing. No stable release tag was advanced.
+
 ### Verified native VM payloads
 
 Across the 20 passing runs, all 12 standard images booted. The six server
