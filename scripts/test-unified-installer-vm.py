@@ -54,7 +54,7 @@ def allowed_evidence_path(path):
              '/storage-rejected.log', '/bootstrap-account-labels.log',
              '/installer-account-diagnostics.log'}
     return path in fixed or re.fullmatch(
-        r'/(?:bootstrap|source|bootstrap-reboot|destination|destination-reboot|rollback|rebase-target|rebase-target-reboot|rebase-rollback|recovery-bootstrap|journal-final)-(?:markers|archive-verification|workstation-health|avahi-startup)\.log',
+        r'/(?:bootstrap|source|bootstrap-reboot|destination|destination-reboot|rollback|rebase-target|rebase-target-reboot|rebase-rollback|recovery-bootstrap|journal-final)-(?:markers|archive-verification|workstation-health|avahi-startup|bootloader)\.log',
         path) is not None or re.fullmatch(
         r'/(?:source|rebase-target|rebase-target-reboot|rebase-rollback)-(?:before|after)-portal\.png', path) is not None or re.fullmatch(
         r'/(?:source|rebase-target|rebase-target-reboot|rebase-rollback)-(?:before-workstation-health|cosmic-shutdown)\.log', path) is not None
@@ -169,18 +169,38 @@ def terminal_text(output):
     return re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output)
 
 
-def bootloader_summary(probe):
+# bootupctl resets its transient unit's failure before starting a probe.
+# Capture both sides. A vendor condition skip is healthy on Alma.
+FAILED_BOOT_UNITS = ('systemctl list-units --failed --no-pager --no-legend --plain '
+                     'bootloader-update.service bootupd.service')
+BOOTLOADER_PROBES = ('rpm -q bootupd', 'sudo efibootmgr -v', FAILED_BOOT_UNITS,
+                     'sudo bootupctl status --json', FAILED_BOOT_UNITS)
+
+
+def bootloader_program():
+    # Kernel audit messages can splice into any serial byte, including JSON
+    # keys. Save the separate output streams in the guest before transport.
+    return f"""import json, subprocess
+results = []
+for cmd in {BOOTLOADER_PROBES!r}:
+    p = subprocess.run(cmd.split(), capture_output=True, text=True)
+    results.append(dict(command=cmd, rc=p.returncode, stdout=p.stdout, stderr=p.stderr))
+print(json.dumps(results))
+"""
+
+
+def bootloader_summary(results):
     """Require a readable managed EFI deployment, including on older readers."""
-    failures = []
-
-    def checked(cmd):
-        lines = terminal_text(probe(cmd)).strip().splitlines()
-        if not lines or lines.pop() != 'PROBE_RC=0':
-            failures.append(cmd)
-        return '\n'.join(lines).strip()
-
-    package = checked('rpm -q bootupd')
-    firmware = checked('sudo efibootmgr -v')
+    if (not isinstance(results, list) or len(results) != len(BOOTLOADER_PROBES)
+            or any(not isinstance(row, dict) or row.get('command') != cmd
+                   or type(row.get('rc')) is not int or not isinstance(row.get('stdout'), str)
+                   or not isinstance(row.get('stderr'), str)
+                   for row, cmd in zip(results, BOOTLOADER_PROBES))):
+        raise RuntimeError('Invalid or incomplete bootloader probes')
+    failures = [row['command'] for row in results if row['rc']]
+    package, firmware, before, status, after = (row['stdout'].strip() for row in results)
+    if not package.startswith('bootupd-'):
+        failures.append('missing bootupd package')
     # OVMF can silently use the removable-media fallback. Both efibootmgr
     # renderings (File(\EFI\...) and \EFI\...) must identify the active shim.
     current = re.findall(r'^BootCurrent: ([0-9A-F]{4})$', firmware, re.I | re.M)
@@ -190,18 +210,14 @@ def bootloader_summary(probe):
                              firmware, re.I | re.M)):
         raise RuntimeError('The installed Fedora shim is not the active UEFI boot entry')
 
-    # bootupctl resets its transient unit's failure before starting a probe.
-    # Capture both sides. A vendor condition skip is healthy on Alma.
-    failed_units = ('systemctl list-units --failed --no-pager --no-legend --plain '
-                    'bootloader-update.service bootupd.service')
-    if checked(failed_units):
+    if before:
         failures.append('failed bootloader unit before status')
-    status = checked('sudo bootupctl status --json')
-    if checked(failed_units):
+    if after:
         failures.append('failed bootloader unit after status')
     try:
-        # systemd-run prints a unit announcement before the JSON.
-        document, _ = json.JSONDecoder().raw_decode(status[status.index('{'):])
+        # Some systemd-run versions announce the unit before the JSON.
+        announcement = r'^Running as unit: bootupd\.service(?:; invocation ID: [0-9a-f]{32})?\r?\n'
+        document = json.loads(re.sub(announcement, '', status))
         version = document['components']['EFI']['installed']['version']
         if not isinstance(version, str) or not version.strip():
             raise ValueError
@@ -1019,7 +1035,12 @@ def run(args):
 
                 for cmd in probes:
                     probe(cmd)
-                report['bootloader'][stage] = bootloader_summary(probe)
+                name = stage + '-bootloader.log'
+                command('python3 -c ' + shlex.quote(bootloader_program()) +
+                        ' > ~/current-vm-bootloader.json && curl -fsS --max-time 30 '
+                        '--data-binary @"$HOME/current-vm-bootloader.json" http://10.0.2.2:' +
+                        str(server.server_port) + '/' + name, timeout=180)
+                report['bootloader'][stage] = bootloader_summary(json.loads((evidence / name).read_text()))
                 command('sudo test -s /boot/efi/EFI/fedora/shimx64.efi && sudo test -s /boot/efi/EFI/fedora/grubx64.efi')
                 if args.expect_locale:
                     program = ('import locale, shlex\nfrom pathlib import Path\n'

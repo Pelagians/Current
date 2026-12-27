@@ -34,6 +34,7 @@ class UnifiedISO(unittest.TestCase):
     def test_health_receipts_are_allowed_at_source_and_each_reboot_stage(self):
         for stage in ('source', 'rebase-target', 'rebase-target-reboot', 'rebase-rollback'):
             self.assertTrue(vm.allowed_evidence_path('/' + stage + '-avahi-startup.log'))
+            self.assertTrue(vm.allowed_evidence_path('/' + stage + '-bootloader.log'))
             self.assertTrue(vm.allowed_evidence_path('/' + stage + '-workstation-health.log'))
             self.assertTrue(vm.allowed_evidence_path('/' + stage + '-before-workstation-health.log'))
             self.assertTrue(vm.allowed_evidence_path('/' + stage + '-cosmic-shutdown.log'))
@@ -41,7 +42,9 @@ class UnifiedISO(unittest.TestCase):
                 self.assertTrue(vm.allowed_evidence_path('/' + stage + '-' + phase + '-portal.png'))
         for stage in ('bootstrap', 'bootstrap-reboot', 'destination', 'destination-reboot', 'rollback', 'recovery-bootstrap', 'journal-final'):
             self.assertTrue(vm.allowed_evidence_path('/' + stage + '-avahi-startup.log'))
+            self.assertTrue(vm.allowed_evidence_path('/' + stage + '-bootloader.log'))
         self.assertFalse(vm.allowed_evidence_path('/unknown-avahi-startup.log'))
+        self.assertFalse(vm.allowed_evidence_path('/unknown-bootloader.log'))
         for path in ('/bootstrap-account-labels.log', '/installer-account-diagnostics.log'):
             self.assertTrue(vm.allowed_evidence_path(path))
         for path in ('/etc/shadow', '/../source-workstation-health.log',
@@ -659,23 +662,41 @@ fi''',
 
 
 class NativeEFI(unittest.TestCase):
-    firmware = ('BootCurrent: 000A\r\nBootOrder: 000A,0001\r\n'
-                'Boot0001* UEFI Misc Device\r\n'
+    firmware = ('BootCurrent: 000A\nBootOrder: 000A,0001\n'
+                'Boot0001* UEFI Misc Device\n'
                 'Boot000A* Fedora\tHD(1,GPT,uuid,0x800,0x12c000)/\\EFI\\fedora\\shimx64.efi')
     package = 'bootupd-0.3.2-1.fc44.current1.x86_64'
     status = ('Running as unit: bootupd.service\r\n'
               '{"components":{"EFI":{"installed":{"version":"grub2 1:2.12-84.fc45,shim 16.1-7"}}}}')
 
-    def check_bootloader(self, firmware=firmware, before='', after='', status=status, rc=0):
-        def response(text, code=0):
-            return '\x1b]3008;start=example\x1b\\' + text + f'\r\nPROBE_RC={code}\r\n'
-        probe = Mock(side_effect=[response(self.package), response(firmware), response(before),
-                                  response(status, rc), response(after)])
-        result = vm.bootloader_summary(probe)
-        units = call('systemctl list-units --failed --no-pager --no-legend --plain bootloader-update.service bootupd.service')
-        self.assertEqual(probe.call_args_list, [call('rpm -q bootupd'), call('sudo efibootmgr -v'),
-                                                units, call('sudo bootupctl status --json'), units])
-        return result
+    def receipts(self, firmware=firmware, before='', after='', status=status, rc=0):
+        return [dict(command=cmd, rc=rc if index == 3 else 0, stdout=text, stderr='')
+                for index, (cmd, text) in enumerate(zip(vm.BOOTLOADER_PROBES,
+                                                        (self.package, firmware, before, status, after)))]
+
+    def check_bootloader(self, *args, **kwargs):
+        return vm.bootloader_summary(self.receipts(*args, **kwargs))
+
+    def test_guest_captures_status_and_both_unit_checks_even_on_failure(self):
+        rows = self.receipts(rc=1)
+        rows[3]['stderr'] = 'error: missing field rpm_evr'
+        replies = [subprocess.CompletedProcess([], r['rc'], r['stdout'], r['stderr']) for r in rows]
+        with patch('subprocess.run', side_effect=replies) as run, patch('builtins.print') as emit:
+            exec(vm.bootloader_program(), {})
+        self.assertEqual(json.loads(emit.call_args.args[0]), rows)
+        units = 'systemctl list-units --failed --no-pager --no-legend --plain bootloader-update.service bootupd.service'
+        expected = ['rpm -q bootupd', 'sudo efibootmgr -v', units, 'sudo bootupctl status --json', units]
+        self.assertEqual(run.call_args_list, [call(cmd.split(), capture_output=True, text=True) for cmd in expected])
+        self.assertFalse(vm.bootloader_summary(rows)['passed'])
+
+    def test_incomplete_or_corrupt_guest_evidence_cannot_pass(self):
+        rows = self.receipts()
+        for invalid in (None, rows[:-1], rows[::-1], rows + rows[-1:],
+                        [dict(rows[0], rc=False)] + rows[1:], [{}] + rows[1:]):
+            with self.assertRaisesRegex(RuntimeError, 'incomplete bootloader'):
+                vm.bootloader_summary(invalid)
+        for text in (self.status + 'garbage', self.status.replace('EFI', 'E[  18.4] audit: type=1131\nFI')):
+            self.assertFalse(self.check_bootloader(status=text)['passed'])
 
     def test_active_shim_and_native_status_survive_both_efibootmgr_formats(self):
         for firmware in (self.firmware, self.firmware.replace('/\\EFI', '/File(\\EFI') + ')'):
@@ -684,6 +705,10 @@ class NativeEFI(unittest.TestCase):
             self.assertEqual(result['boot_current'], '000A')
             self.assertEqual(result['installed'], 'grub2 1:2.12-84.fc45,shim 16.1-7')
             vm.require_bootloader_health({'bootstrap': result})
+
+    def test_systemd_announcement_is_optional_and_can_include_an_invocation_id(self):
+        for text in (self.status.splitlines()[1], self.status.replace('.service', '.service; invocation ID: ' + 'a'*32)):
+            self.assertTrue(self.check_bootloader(status=text)['passed'])
 
     def test_removable_fallback_or_lost_firmware_entry_cannot_qualify(self):
         for firmware in (self.firmware.replace('Current: 000A', 'Current: 0001'),
