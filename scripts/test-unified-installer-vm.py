@@ -592,10 +592,13 @@ class QMP:
             raise ValueError('Pointer coordinate is outside the VM screenshot')
         self.call('input-send-event', events=[
             {'type': 'abs', 'data': {'axis': 'x', 'value': round(x * 32767 / width)}},
-            {'type': 'abs', 'data': {'axis': 'y', 'value': round(y * 32767 / height)}},
-            {'type': 'btn', 'data': {'down': True, 'button': 'left'}}])
-        time.sleep(.1)
-        self.call('input-send-event', events=[{'type': 'btn', 'data': {'down': False, 'button': 'left'}}])
+            {'type': 'abs', 'data': {'axis': 'y', 'value': round(y * 32767 / height)}}])
+        # Allow the compositor to process pointer entry before the press,
+        # then deliver release before moving away from the button.
+        time.sleep(.25)
+        for down in (True, False):
+            self.call('input-send-event', events=[{'type': 'btn', 'data': {'down': down, 'button': 'left'}}])
+            time.sleep(.15)
         # A hovering hand cursor can cover the next page's small button label.
         self.call('input-send-event', events=[
             {'type': 'abs', 'data': {'axis': 'x', 'value': 16384}},
@@ -1016,7 +1019,13 @@ def run(args):
             report.setdefault('cosmic_onboarding', []).append(entry)
             timezone_searched = False
             timezone_authenticated = False
-            for attempt in range(24):
+            # Software-rendered pages can take multiple frames to advance.
+            # Bound elapsed time independently of how fast the runner reads
+            # controls. Keep all original frames and require the native marker.
+            deadline = time.monotonic() + 300
+            attempt = -1
+            while time.monotonic() < deadline:
+                attempt += 1
                 state = command("printf '\\nONBOARDING_DONE=%s\\n' \"$(if test -f ~/.config/cosmic-initial-setup-done; then printf 1; else printf 0; fi)\"")
                 if re.search(r'^ONBOARDING_DONE=1\r?$', terminal_text(state), re.MULTILINE):
                     command("(for attempt in $(seq 1 20); do if ! pgrep -u $(id -u) -f '^(/usr/bin/)?cosmic-initial-setup($| )' >/dev/null; then exit 0; fi; sleep 1; done; exit 1)")
