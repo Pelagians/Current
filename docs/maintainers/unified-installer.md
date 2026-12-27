@@ -208,9 +208,10 @@ and the previous boot's journal before changing anything else. Resume with
 to report `containerPolicy`. After completed rollback, only the original
 bootstrap marker and exact source reference with no pending deployment
 allow a confirmed restart. A local rollback must match the original embedded
-manifest digest. A fresh registry return must match the same immutable
-bootstrap pin and its native digest with `containerPolicy` because ISO
-embedding can reserialize layers. A new selection retains the previous accepted
+manifest digest. A signed switch back to the identical immutable bootstrap
+reference can reuse the retained deployment. A fresh pull must match the
+native registry digest with `containerPolicy`. ISO embedding can reserialize
+layers and thus change the local manifest digest. A new selection retains the previous accepted
 target and digest. A newer unrelated staged update requires operator review.
 `--retain` preserves the prior image reference; this is not an archival guarantee
 across later unrelated upgrades. Snapshot the disposable VM disk for qualification.

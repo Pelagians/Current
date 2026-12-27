@@ -208,6 +208,15 @@ class UnifiedISO(unittest.TestCase):
                        'currenttest@current-vm:~', 'currenttest@other:~$ ', 'Password: '):
             self.assertNotRegex(prompt, vm.SHELL_PROMPT)
 
+    def test_signed_registry_return_may_reuse_retained_embedded_manifest(self):
+        native = 'sha256:' + 'a' * 64
+        local = 'sha256:' + 'b' * 64
+        pinned = 'ghcr.io/pelagians/current-bootstrap-x86_64@' + native
+        slot = {'image': {'image': pinned}, 'imageDigest': local}
+        self.assertEqual(vm.recovery_identities(slot, pinned), {(pinned, local), (pinned, native)})
+        with self.assertRaises(RuntimeError):
+            vm.recovery_identities(slot, pinned.replace('x86_64', 'aarch64'))
+
     def test_vm_rollback_identifies_repository_and_native_digest(self):
         digest = 'sha256:' + 'a' * 64
         ref = 'ghcr.io/pelagians/fedora-kde@' + digest

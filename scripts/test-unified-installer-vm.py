@@ -266,6 +266,15 @@ def boot_identity(slot):
     return reference, digest
 
 
+def recovery_identities(original, pinned):
+    # With --retain, bootc can reuse the original ISO manifest on a signed
+    # switch back to its pin. A cold registry pull has the native manifest.
+    embedded = boot_identity(original)
+    if embedded[0] != pinned:
+        raise RuntimeError('Initial deployment did not retain the signed installer reference')
+    return {embedded, (pinned, pinned.split('@')[1])}
+
+
 def staged_rebase(output, image, revision):
     lines = re.findall(r'^REBASE_STAGED=(\{[^\r\n]+\})\r?$', terminal_text(output), re.MULTILINE)
     if len(lines) != 1:
@@ -1266,7 +1275,7 @@ def run(args):
             command('sudo -v')
             (evidence / (stage + '-finalization.log')).write_text(command('sudo journalctl -b -1 -u ostree-finalize-staged.service --no-pager'))
             slot = booted(stage)
-            if boot_identity(slot) != expected:
+            if boot_identity(slot) not in expected:
                 raise RuntimeError('Unexpected booted image at ' + stage + ': ' + json.dumps(slot))
             if recovery:
                 exercise_recovery()
@@ -1404,19 +1413,16 @@ def run(args):
             (evidence / 'rebase-staging.log').write_text(staged)
             target = staged_rebase(staged, target_name, args.image_revision)
             report['rebase_target'] = target
-            expected = target['target'], target['digest']
+            expected = {(target['target'], target['digest'])}
             reboot_to('rebase-target', target_distribution, expected, target_desktop)
             reboot_to('rebase-target-reboot', target_distribution, expected, target_desktop)
             command('sudo bootc rollback')
-            reboot_to('rebase-rollback', args.distribution, boot_identity(source_image), args.desktop if args.scenario == 'workstation-flow' else None)
+            reboot_to('rebase-rollback', args.distribution, {boot_identity(source_image)}, args.desktop if args.scenario == 'workstation-flow' else None)
             record('Rebase, ordinary target reboot and exact source rollback retained account/data/network and enforcing SELinux')
             # A final Fedora reader verifies archives produced across older/newer
             # systemd versions, after source rollback was already qualified.
             command('sudo bootc switch --enforce-container-sigpolicy --retain ' + shlex.quote(receipt['payload']), timeout=1800)
-            pinned = receipt['payload']
-            if boot_identity(bootstrap_image)[0] != pinned:
-                raise RuntimeError('Initial deployment did not retain the signed installer reference')
-            reboot_to('recovery-bootstrap', 'fedora', (pinned, pinned.split('@')[1]))
+            reboot_to('recovery-bootstrap', 'fedora', recovery_identities(bootstrap_image, receipt['payload']))
             diagnostics('journal-final', 'fedora', verify_deferred=True)
             # Read with the original bootstrap's newer systemd. An EL9 reader
             # cannot reliably read every Fedora journal format. Exact native
