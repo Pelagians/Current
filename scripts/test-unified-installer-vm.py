@@ -736,6 +736,8 @@ class VM:
             (self.root / name).unlink(missing_ok=True)
         args = qemu_args(self.arch, self.secure_boot, self.accel, self.code,
                          self.root, self.disk, self.iso, True)
+        if label == 'installation':
+            print('QEMU machine profile:', args[:9], flush=True)
         args += ['-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,id=nic0',
                  '-qmp', 'unix:' + str(self.root / 'qmp') + ',server=on,wait=off']
         # The first boot only takes screenshots. Never leave its UART
@@ -866,7 +868,7 @@ def run(args):
     cosmic_stages = []
     try:
         vm.start('original-iso', interactive=False)
-        interval = 120 if slow else 45
+        interval = 240 if slow else 45
         for sample in range(1, 5):
             time.sleep(interval)
             vm.screenshot('original-iso-' + str(sample * interval))
@@ -948,10 +950,11 @@ def run(args):
                 break
             if result == 2:
                 raise RuntimeError('VM serial disconnected during installation')
-            if args.trace_initrd and time.monotonic() >= next_trace:
+            if (args.trace_initrd or slow) and time.monotonic() >= next_trace:
                 next_trace = time.monotonic() + 85
                 with (evidence / 'installation-monitor.log').open('a') as monitor:
-                    for query in ('info status', 'info cpus', 'info irq', 'info blockstats'):
+                    monitor.write(f'Serial bytes: {vm.serial.logfile_read.tell()}\n')
+                    for query in ('info status', 'info cpus', 'info registers', 'info blockstats'):
                         monitor.write(vm.qmp.call('human-monitor-command', **{'command-line': query}))
             print('Waiting for installed authenticated login...', flush=True)
         else:

@@ -28,8 +28,13 @@ def qemu_args(arch, secure_boot, accel, code, root, disk, iso, install):
     if not arm:
         machine += ',smm=on'
         extra = ['-global', 'driver=cfi.pflash01,property=secure,value=on']
+    # The Ubuntu ARM runner has no nested KVM. Use a fixed single-core
+    # profile there so TCG does not have to synchronize four vCPUs while
+    # the installer is starting. Keep KVM and x86 profiles unchanged.
+    emulate_arm = arm and accel == 'tcg'
+    cpu = 'neoverse-n1' if emulate_arm else 'host' if accel == 'kvm' else 'max'
     args = ['qemu-system-' + arch, '-machine', machine + ',accel=' + accel,
-            '-cpu', 'host' if accel == 'kvm' else 'max', '-smp', '4', '-m', '8192',
+            '-cpu', cpu, '-smp', '1' if emulate_arm else '4', '-m', '8192',
             *extra,
             '-drive', 'if=pflash,format=raw,readonly=on,file=' + code,
             '-drive', 'if=pflash,format=raw,file=' + str(root / 'vars.fd'),

@@ -17,7 +17,10 @@ class InstallerVMFirmware(unittest.TestCase):
         self.assertIn('if=pflash,format=raw,file=/guest/vars.fd', args)
         self.assertNotIn(template, ' '.join(args))
         self.assertNotIn('-kernel', args)
-        self.assertEqual(args[args.index('-cpu') + 1], 'host' if accel == 'kvm' else 'max')
+        tcg_arm = arch == 'aarch64' and accel == 'tcg'
+        cpu = 'neoverse-n1' if tcg_arm else 'host' if accel == 'kvm' else 'max'
+        self.assertEqual(args[args.index('-cpu') + 1], cpu)
+        self.assertEqual(args[args.index('-smp') + 1], '1' if tcg_arm else '4')
         return args
 
     def test_enrolled_and_plain_variable_templates_are_distinct(self):
