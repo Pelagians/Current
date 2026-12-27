@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=https://schema.blue-build.org/stage-v1.json
 name: bootupd-builder
-from: quay.io/almalinuxorg/almalinux:9@sha256:b47d8370be0b2981b257c5ecbb02ead92be6c9a248502e84de149ee51c1eaf2f
+# BlueBuild stage setup requires full coreutils and curl before the script runs.
+from: quay.io/almalinuxorg/almalinux-bootc:9@sha256:ba00efe35aad30ddaefa89feb37419e3d840274647d9fa29bec4ad391d5e7832
 modules:
   - type: containerfile
     snippets:

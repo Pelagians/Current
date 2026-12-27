@@ -21,6 +21,9 @@ class RecipeGraph(unittest.TestCase):
             self.assertEqual(stages, [recipes / 'layers' / lane / 'bootupd-builder.yml'] if lane else [], recipe)
             self.assertEqual(graph.count(recipes / 'layers/shared/bootupd-reader.yml'), int(bool(lane)), recipe)
             if lane:
+                if lane != 'fedora':
+                    self.assertIn(f'from: quay.io/almalinuxorg/almalinux-bootc:{lane[4:]}@',
+                                  stages[0].read_text())
                 self.assertRegex(stages[0].read_text(), r'@sha256:[a-f0-9]{64}\n')
                 self.assertIn('stages:\n  - from-file: layers/' + lane + '/bootupd-builder.yml\nmodules:', recipe.read_text())
 
