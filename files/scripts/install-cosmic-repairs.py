@@ -41,25 +41,26 @@ def install(bundle, distro, receipts):
         package = receipt['package']
         native = receipt['native_version']
         name = receipt['rpm']
+        version = native + '.current' + str(receipt['source'].get('repair', 1))
         if (receipt['distribution'] != distro or path.stem != package
-                or Path(name).name != name or name != package + '-' + native + '.current1.x86_64.rpm'):
+                or Path(name).name != name or name != package + '-' + version + '.x86_64.rpm'):
             raise ValueError('Invalid native COSMIC repair receipt')
         artifact = root / 'rpms' / name
         if hashlib.sha256(artifact.read_bytes()).hexdigest() != receipt['rpm_sha256']:
             raise ValueError('COSMIC repair RPM checksum mismatch')
         identity = rpm('-qp', '--qf', '%{NAME} %{VERSION}-%{RELEASE} %{ARCH}', str(artifact))
-        if identity != package + ' ' + native + '.current1 x86_64':
+        if identity != package + ' ' + version + ' x86_64':
             raise ValueError('COSMIC repair RPM metadata mismatch')
         installed = rpm('-q', '--qf', '%{VERSION}-%{RELEASE}', package)
-        if installed not in (native, native + '.current1'):
+        if installed not in (native, native + '.current1', version):
             raise ValueError('Native COSMIC package changed; review repair before updating: ' + package + ' ' + installed)
-        packages.append((package, native, artifact))
+        packages.append((package, version, artifact))
     # All versions and bytes are checked before any mutation. The bundle is
     # trusted by its reviewed digest and Current signature, not an RPM repo.
     subprocess.run(['dnf', '-y', '--disablerepo=*', 'install',
                     *[str(artifact) for _, _, artifact in packages]], check=True)
-    for package, native, _ in packages:
-        if rpm('-q', '--qf', '%{VERSION}-%{RELEASE}', package) != native + '.current1':
+    for package, version, _ in packages:
+        if rpm('-q', '--qf', '%{VERSION}-%{RELEASE}', package) != version:
             raise ValueError('Repaired COSMIC package was not installed: ' + package)
     receipts.mkdir(parents=True, exist_ok=True)
     for path in metadata:

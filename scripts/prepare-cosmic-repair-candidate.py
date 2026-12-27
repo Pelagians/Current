@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 import sys
 
+from cosmic_repair import patch_bytes, repaired_version
+
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ROOT / 'packages/cosmic-repairs'
 
@@ -22,12 +24,11 @@ def prepare(distribution, artifacts, destination):
                 or receipt.get('source') != source or receipt.get('base') != config['base']
                 or receipt.get('base_revision') != config['base_revision']
                 or receipt.get('native_version') != source['version']
-                or receipt.get('patch_sha256') != hashlib.sha256(
-                    (INPUTS / 'patches' / source['patch']).read_bytes()).hexdigest()):
+                or receipt.get('patch_sha256') != hashlib.sha256(patch_bytes(INPUTS, source)).hexdigest()):
             raise ValueError('Repair receipt differs from pinned inputs')
         name = receipt['rpm']
         # Do not let an artifact select a host path or substitute an SRPM.
-        if Path(name).name != name or '/' in name or not name.startswith(package + '-') or not name.endswith('.x86_64.rpm'):
+        if Path(name).name != name or name != package + '-' + repaired_version(source) + '.x86_64.rpm':
             raise ValueError('Invalid native repair RPM filename')
         rpm = artifacts / name
         if hashlib.sha256(rpm.read_bytes()).hexdigest() != receipt['rpm_sha256']:
@@ -67,9 +68,9 @@ def prepare_bundle(artifacts, destination):
         for package, source in row['packages'].items():
             directory = artifacts / ('cosmic-repair-' + distribution + '-' + package)
             for path in directory.iterdir():
-                if path.name in {package + '.json', package + '-' + source['version'] + '.current1.x86_64.rpm'}:
+                if path.name in {package + '.json', package + '-' + repaired_version(source) + '.x86_64.rpm'}:
                     shutil.copyfile(path, merged / path.name)
-            name = package + '-' + source['version'] + '.current1.src.rpm'
+            name = package + '-' + repaired_version(source) + '.src.rpm'
             target = sources / distribution / name
             target.parent.mkdir(exist_ok=True)
             shutil.copyfile(directory / name, target)

@@ -47,7 +47,9 @@
         "version": "1.12.0-1.el10",
         "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-initial-setup-1.12.0-1.el10.src.rpm",
         "sha256": "164f96cbbfda44787c7754d242cc62b42a658315c9bf3cc75b6e4fab8ef3b6af",
-        "patch": "setup-bounded-window.patch"
+        "patch": "setup-bounded-window.patch",
+        "wayland_patch": "setup-wayland-teardown.patch",
+        "repair": 2
       }
     },
     "base": "ghcr.io/pelagians/alma10-cosmic@sha256:162193ca11d06db53fba96560cdba0aba0c52512f6c69ade48169769dec62a1d",

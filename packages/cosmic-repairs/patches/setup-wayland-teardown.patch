@@ -1,0 +1,227 @@
+--- a/vendor/iced_winit/src/platform_specific/wayland/mod.rs
++++ b/vendor/iced_winit/src/platform_specific/wayland/mod.rs
+@@ -11,7 +11,6 @@
+ use crate::{Control, CreateCompositor, Program, WindowManager};
+ 
+ use crate::platform_specific::UserInterfaces;
+-use cctk::sctk::reexports::calloop;
+ use cctk::sctk::reexports::client::protocol::wl_surface::WlSurface;
+ use cctk::sctk::seat::keyboard::Modifiers;
+ use cursor_icon::CursorIcon;
+@@ -31,6 +30,7 @@
+ use winit::window::ImePurpose;
+ 
+ pub(crate) enum Action {
++    Shutdown,
+     Action(iced_runtime::platform_specific::wayland::Action),
+     SetCursor(ObjectId, CursorIcon),
+     SetCursorVisible(ObjectId, bool),
+@@ -48,6 +48,7 @@
+ impl std::fmt::Debug for Action {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
++            Self::Shutdown => write!(f, "Shutdown"),
+             Self::Action(arg0) => f.debug_tuple("Action").field(arg0).finish(),
+             Self::SetCursor(arg0, arg1) => {
+                 f.debug_tuple("SetCursor").field(arg0).field(arg1).finish()
+@@ -96,14 +97,16 @@
+ pub(crate) struct WaylandSpecific {
+     winit_event_sender: Option<mpsc::UnboundedSender<Control>>,
+     proxy: Option<winit::event_loop::EventLoopProxy>,
+-    sender: Option<calloop::channel::Sender<Action>>,
+-    display_handle: Option<OwnedDisplayHandle>,
++    worker: Option<event_loop::Worker>,
+     conn: Option<Connection>,
+     modifiers: Modifiers,
+     surface_ids: HashMap<ObjectId, SurfaceIdWrapper>,
+     subsurface_state: Option<SubsurfaceState>,
+     surface_subsurfaces: HashMap<window::Id, Vec<SubsurfaceInstance>>,
+     popup_toplevels: HashMap<ObjectId, window::Id>,
++    // Fields drop in declaration order. Keep the owning connection alive
++    // through the worker join and every foreign Wayland object's teardown.
++    display_handle: Option<OwnedDisplayHandle>,
+ }
+ 
+ impl PlatformSpecific {
+@@ -136,7 +139,7 @@
+         };
+         self.wayland.display_handle = Some(display);
+         self.wayland.proxy = Some(raw);
+-        self.wayland.sender =
++        self.wayland.worker =
+             crate::platform_specific::event_loop::SctkEventLoop::new(
+                 self.wayland.winit_event_sender.clone().unwrap(),
+                 self.wayland.proxy.clone().unwrap(),
+@@ -147,12 +150,12 @@
+     }
+ 
+     pub(crate) fn send_wayland(&mut self, action: Action) {
+-        if self.wayland.sender.is_none()
++        if self.wayland.worker.is_none()
+             && self.wayland.winit_event_sender.is_some()
+             && self.wayland.display_handle.is_some()
+             && self.wayland.proxy.is_some()
+         {
+-            self.wayland.sender =
++            self.wayland.worker =
+                 crate::platform_specific::event_loop::SctkEventLoop::new(
+                     self.wayland.winit_event_sender.clone().unwrap(),
+                     self.wayland.proxy.clone().unwrap(),
+@@ -161,8 +164,8 @@
+                 .ok();
+         }
+ 
+-        if let Some(tx) = self.wayland.sender.as_ref() {
+-            _ = tx.send(action);
++        if let Some(worker) = self.wayland.worker.as_ref() {
++            _ = worker.sender.send(action);
+         } else {
+             log::info!("Did not process wayland Action.");
+         }
+@@ -200,7 +203,7 @@
+         let Self {
+             winit_event_sender,
+             proxy,
+-            sender,
++            worker,
+             display_handle,
+             conn,
+             surface_ids,
+@@ -236,7 +239,7 @@
+ 
+         match e {
+             sctk_event => {
+-                let Some(sender) = sender.as_ref() else {
++                let Some(worker) = worker.as_ref() else {
+                     log::warn!("Missing calloop sender");
+                     return Default::default();
+                 };
+@@ -256,7 +259,7 @@
+                         compositor,
+                         window_manager,
+                         surface_ids,
+-                        sender,
++                        &worker.sender,
+                         event_sender,
+                         proxy,
+                         user_interfaces,
+--- a/vendor/iced_winit/src/platform_specific/wayland/event_loop/mod.rs
++++ b/vendor/iced_winit/src/platform_specific/wayland/event_loop/mod.rs
+@@ -79,13 +79,39 @@
+     NoWaylandDisplay,
+ }
+ 
++// This worker borrows winit's wl_display via from_foreign_display. Do
++// not detach it or wait for all the window-owned sender clones to drop.
++#[derive(Debug)]
++pub(super) struct Worker {
++    pub(super) sender: calloop::channel::Sender<super::Action>,
++    thread: Option<std::thread::JoinHandle<Result<(), Error>>>,
++}
++
++impl Drop for Worker {
++    fn drop(&mut self) {
++        // Sending wakes dispatch(None) even on an otherwise idle display.
++        // If disconnected, the worker is already leaving its event loop.
++        _ = self.sender.send(super::Action::Shutdown);
++        if let Some(thread) = self.thread.take() {
++            match thread.join() {
++                Ok(Ok(())) => {}
++                Ok(Err(err)) => log::error!("SCTK thread failed: {err:?}"),
++                Err(payload) if !std::thread::panicking() => {
++                    std::panic::resume_unwind(payload)
++                }
++                Err(_) => log::error!("SCTK thread panicked during unwind"),
++            }
++        }
++    }
++}
++
+ impl SctkEventLoop {
+-    pub(crate) fn new(
++    pub(super) fn new(
+         winit_event_sender: mpsc::UnboundedSender<Control>,
+         proxy: winit::event_loop::EventLoopProxy,
+         display: OwnedDisplayHandle,
+     ) -> Result<
+-        calloop::channel::Sender<super::Action>,
++        Worker,
+         Box<dyn std::any::Any + std::marker::Send>,
+     > {
+         let Ok(dh) = display.display_handle() else {
+@@ -117,10 +143,13 @@
+                 let qh = event_queue.handle();
+                 let registry_state = RegistryState::new(&globals);
+ 
++                let stopping = std::rc::Rc::new(std::cell::Cell::new(false));
++                let stop = stopping.clone();
+                 _ = loop_handle
+-                .insert_source(action_rx, |event, _, state| {
++                .insert_source(action_rx, move |event, _, state| {
+                     match event {
+                         calloop::channel::Event::Msg(e) => match e {
++                            super::Action::Shutdown => stop.set(true),
+                             crate::platform_specific::Action::Action(a) => {
+                                 if let Err(err) = state.handle_action(a) {
+                                     log::warn!("{err:?}");
+@@ -309,6 +338,7 @@
+                         },
+                         calloop::channel::Event::Closed => {
+                             log::info!("Calloop channel closed.");
++                            stop.set(true);
+                         }
+                     }
+                 })
+@@ -513,10 +543,10 @@
+                         }
+                     }
+ 
+-                    if let Err(err) =
+-                        state.event_loop.dispatch(None, &mut state.state)
+-                    {
+-                        log::error!("SCTK dispatch error: {err}");
++                    state.event_loop.dispatch(None, &mut state.state)
++                        .map_err(Error::Calloop)?;
++                    if stopping.get() {
++                        return Ok(());
+                     }
+                     let had_events = !state.state.sctk_events.is_empty();
+                     let mut wake_up = had_events;
+@@ -588,17 +618,6 @@
+                 }
+             });
+ 
+-        if res.is_finished() {
+-            log::warn!("SCTK thread finished.");
+-            match res.join() {
+-                Ok(_) => Ok(action_tx),
+-                Err(e) => {
+-                    log::error!("SCTK thread exited with error: {e:?}");
+-                    return Err(e);
+-                }
+-            }
+-        } else {
+-            Ok(action_tx)
+-        }
++        Ok(Worker { sender: action_tx, thread: Some(res) })
+     }
+ }
+--- a/vendor/iced_winit/src/platform_specific/wayland/winit_window.rs
++++ b/vendor/iced_winit/src/platform_specific/wayland/winit_window.rs
+@@ -30,7 +30,9 @@
+ 
+ impl Drop for SctkWinitWindow {
+     fn drop(&mut self) {
+-        self.tx.send(Action::Dropped(self.id)).unwrap();
++        // An outstanding window may outlive the joined SCTK worker.
++        // Its destroyed set no longer exists once the receiver closes.
++        _ = self.tx.send(Action::Dropped(self.id));
+     }
+ }
+ 
+--- /dev/null
++++ b/current-iced-checksums.sed
+@@ -0,0 +1,3 @@
++s/12295b4807e82f77f477074edcf3d8093147bd4305e3f07852fb342185839b0c/fd1004b122ffeaa488859c621b3baf8270ddfa30103c581fcb27cd1aa441453b/
++s/5084071feb925f143fd3a8fa23c5c24715899bf83154809339a580fe297d7ad8/34ddaa17029dca69957e1cb6070db635206b544b042c4678c0062783b7331834/
++s/19c3225b6f44175801c861c7f689169fa2c7eb88beccb8bba42411a1994a40b8/b35e10ea2d30eb078c0893044abfcf660d5226f7a093a145f7fc40de5bf962a3/

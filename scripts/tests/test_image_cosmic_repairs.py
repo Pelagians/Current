@@ -5,11 +5,13 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
 
 
 def module(name, script):
@@ -64,10 +66,12 @@ class NativeRepairs(unittest.TestCase):
                         if mutation == 'rpm-metadata':
                             return 'wrong architecture aarch64'
                         name = Path(args[-1]).name.split('-1.12.0-')[0]
-                        return name + ' 1.12.0-1.el10.current1 x86_64'
+                        suffix = '2' if name == 'cosmic-initial-setup' else '1'
+                        return name + ' 1.12.0-1.el10.current' + suffix + ' x86_64'
                     if mutation == 'native-version':
                         return '1.13.0-1.el10'
-                    return '1.12.0-1.el10' + ('.current1' if installed else '')
+                    suffix = '.current2' if args[-1] == 'cosmic-initial-setup' else '.current1'
+                    return '1.12.0-1.el10' + (suffix if installed else '')
                 def run(*args, **kwargs):
                     nonlocal installed
                     if mutation == 'install-failure':
@@ -134,31 +138,31 @@ class NativeRepairs(unittest.TestCase):
                   'BuildRequires: cargo\n%prep\n%autosetup -n cosmic-panel -p1 -a1\n'
                   '%build\njust build-release\n%install\njust install\n%check\n%cargo_test\n'
                   '%changelog\n%autochangelog\n')
-        result = build.patch_spec(native, '1.el10')
+        result = build.patch_spec(native, '1.el10.current1')
         self.assertIn('Release: 1.el10.current1\n', result)
         self.assertIn('Patch900: current-repair.patch\n', result)
         self.assertIn(native[native.index('BuildRequires:'):native.index('%changelog')], result)
         self.assertNotIn('%autochangelog', result)
         static = native.replace('%autochangelog', '* Thu Oct 22 2026 Vendor\n- Native history.')
-        self.assertIn('* Thu Oct 22 2026 Vendor\n- Native history.', build.patch_spec(static, '1.el10'))
+        self.assertIn('* Thu Oct 22 2026 Vendor\n- Native history.', build.patch_spec(static, '1.el10.current1'))
         for invalid in (native.replace('Source2:', 'Source3:'),
                         native.replace('%autosetup ', '%setup '),
                         native + 'Release: another\n', native + '%autochangelog\n', result):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
-                    build.patch_spec(invalid, '1.el10')
+                    build.patch_spec(invalid, '1.el10.current1')
 
     def artifacts(self, directory):
         configuration = json.loads((build.INPUTS / 'sources.json').read_text())['alma10']
         for package, source in configuration['packages'].items():
-            rpm = directory / (package + '-1.12.0-1.el10.current1.x86_64.rpm')
+            rpm = directory / (package + '-' + build.repaired_version(source) + '.x86_64.rpm')
             rpm.write_bytes(b'synthetic native package')
             receipt = dict(distribution='alma10', package=package, source=source,
                            native_version=source['version'], base=configuration['base'],
                            base_revision=configuration['base_revision'], rpm=rpm.name,
                            rpm_sha256=hashlib.sha256(rpm.read_bytes()).hexdigest(),
                            patch_sha256=hashlib.sha256(
-                               (build.INPUTS / 'patches' / source['patch']).read_bytes()).hexdigest())
+                               build.patch_bytes(build.INPUTS, source)).hexdigest())
             (directory / (package + '.json')).write_text(json.dumps(receipt))
 
     def test_context_contains_only_verified_runtime_rpms_and_receipts(self):
@@ -216,7 +220,7 @@ class NativeRepairs(unittest.TestCase):
                     shutil.copyfile(fixture / (package + '.json'), directory / (package + '.json'))
                     receipt = json.loads((fixture / (package + '.json')).read_text())
                     shutil.copyfile(fixture / receipt['rpm'], directory / receipt['rpm'])
-                    (directory / (package + '-' + source['version'] + '.current1.src.rpm')).write_bytes(b'patched native source')
+                    (directory / (package + '-' + build.repaired_version(source) + '.src.rpm')).write_bytes(b'patched native source')
                     if corrupt:
                         (directory / receipt['rpm']).write_bytes(b'corrupt')
                 with patch.object(candidate, 'INPUTS', inputs):

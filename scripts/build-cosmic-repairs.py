@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import urllib.request
 
+from cosmic_repair import patch_bytes, patch_names, repaired_version
+
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ROOT / 'packages/cosmic-repairs'
 
@@ -29,15 +31,22 @@ def file_hash(path):
     return digest.hexdigest()
 
 
-def patch_spec(text, release):
+def patch_spec(text, release, *, wayland=False):
     # Native autosetup already applies all declared patches with -p1. Keep the
     # vendor's build, install, test, dependency and license handling intact.
-    text, count = re.subn(r'^Release:.*$', 'Release: ' + release + '.current1', text, flags=re.M)
+    text, count = re.subn(r'^Release:.*$', 'Release: ' + release, text, flags=re.M)
     if count != 1 or text.count('%autosetup ') != 1 or 'Patch900:' in text:
         raise ValueError('Unexpected native spec structure')
     text, count = re.subn(r'^(Source2:.*)$', r'\1\nPatch900: current-repair.patch', text, flags=re.M)
     if count != 1:
         raise ValueError('Missing native vendored source declaration')
+    if wayland:
+        # The patch pins both old and new hashes for the edited vendored
+        # files. Leave Cargo verification enabled for the full dependency.
+        prep = '%autosetup -n %{crate} -p1 -a1'
+        if text.count(prep) != 1:
+            raise ValueError('Unexpected native welcome vendor extraction')
+        text = text.replace(prep, prep + '\nsed -i -f current-iced-checksums.sed vendor/iced_winit/.cargo-checksum.json')
     # SRPMs have no packaging Git history. Fedora 44 also no longer publishes
     # the old standalone rpmautospec macro package. Record this local rebuild
     # explicitly rather than requiring the source packager's Git automation.
@@ -73,9 +82,10 @@ def build(distribution, package, output):
             raise ValueError('Source RPM checksum mismatch')
         run('rpm', '-i', '--define', f'_topdir {top}', str(archive))
         spec = top / 'SPECS' / (package + '.spec')
-        spec.write_text(patch_spec(spec.read_text(), native.split('-', 1)[1]))
-        patch = INPUTS / 'patches' / source['patch']
-        shutil.copyfile(patch, top / 'SOURCES/current-repair.patch')
+        spec.write_text(patch_spec(spec.read_text(), repaired_version(source).split('-', 1)[1],
+                                   wayland='wayland_patch' in source))
+        patch = patch_bytes(INPUTS, source)
+        (top / 'SOURCES/current-repair.patch').write_bytes(patch)
         run(dnf, '-y', 'builddep', str(spec))
         # The SRPM contains vendored Cargo inputs. Refuse registry/Git updates.
         os.environ['CARGO_NET_OFFLINE'] = 'true'
@@ -95,7 +105,7 @@ def build(distribution, package, output):
         receipt = dict(distribution=distribution, package=package, native_version=native,
                        source=source, base=configuration['base'], base_revision=configuration['base_revision'],
                        builder_script_sha256=file_hash(Path(__file__)),
-                       patch_sha256=hashlib.sha256(patch.read_bytes()).hexdigest(),
+                       patch_sha256=hashlib.sha256(patch).hexdigest(),
                        rpm=rpm.name, rpm_sha256=file_hash(rpm))
         (output / (package + '.json')).write_text(json.dumps(receipt, indent=2) + '\n')
 
@@ -137,10 +147,12 @@ def matrix(seed_run):
                      and old.get('base') == row['base'] and old.get('base_revision') == row['base_revision']
                      and old.get('packages', {}).get(package) == source)
             if reuse:
-                name = source['patch']
-                if name not in previous_patches:
-                    previous_patches[name] = previous_file('packages/cosmic-repairs/patches/' + name)
-                reuse = previous_patches[name] == (INPUTS / 'patches' / name).read_bytes()
+                for name in patch_names(source):
+                    if name not in previous_patches:
+                        previous_patches[name] = previous_file('packages/cosmic-repairs/patches/' + name)
+                    if previous_patches[name] != (INPUTS / 'patches' / name).read_bytes():
+                        reuse = False
+                        break
             rows.append(dict(distribution=distro, package=package, base=row['base'],
                              seed_run=seed_run if reuse else ''))
     return {'include': rows}
