@@ -15,6 +15,31 @@ ordinary target reboot and rollback login evidence for every pair. Inspect
 Flatpak snapshots separately from session success. Retest graphical login on
 real hardware before claiming any GPU qualification.
 
+### Reproducing the VM runs
+
+For a full candidate run the existing current-builder workflow. To iterate on
+standard x86_64 destinations, dispatch it with `installer_vm_only=true`.
+That mode renders the server and workstation jobs with `--driver standard`.
+It uses the normal native signing and digest checks and skips ARM jobs and
+shared index publication. The normal push, schedule and PR paths still use
+the full inventory. Never use a partial run as publication evidence.
+
+In the VM workflow use `iso_run` and `iso_revision` from the ISO build and
+`image_revision` from the native image build. For native branch runs, set the
+source and target channels separately. For example, the Fedora 45 and Alma 9
+channels on the PR branch are
+`br-codex_unified-installer-run-<run>-<attempt>-amd64-45` and
+`br-codex_unified-installer-run-<run>-<attempt>-amd64-9`.
+Use `workstation-mdns-flow` with explicit source and target distributions and
+desktops, or `rebase-locale-flow` for servers. Recheck the digest and source
+revision in each uploaded receipt, including after reboot and rollback.
+
+The harness boots the original ISO to graphical Anaconda. A second boot
+supplies disposable Kickstart answers. Manual storage entry and a fully
+interactive installation still need testing. The greeter logins
+use keyboard/pointer input and the installed display manager. Secure Boot is
+off. Retained COSMIC onboarding state is reported separately from first use.
+
 ### Fedora 44 live boot regression
 
 Quay withdrew the original Fedora 44 index. The replacement 44.20261226.0

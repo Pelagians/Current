@@ -5,66 +5,16 @@ bootstrap through graphical Anaconda; it does not install a full desktop at that
 stage. Existing image-specific installers remain available. See the
 [build architecture and test limits](../maintainers/unified-installer.md).
 
-Keep this draft ISO on disposable test disks. An earlier x86_64 baseline passed
-complete Fedora, AlmaLinux 10 and AlmaLinux 9 server UEFI/KVM flows: root-only
-automatic partitioning, authenticated first-boot setup, network-failure retry,
-signed switch, enforcing destination boot, explicit completion and rollback.
-All six directed server rebase pairs among these distributions passed the
-earlier VM flow, including target reboot and exact-source rollback. Manual
-separate-home and encrypted layouts remain unqualified.
+Use disposable test disks. Keep the default XFS layout. Current disables
+parent pointers and atomic extent exchange so AlmaLinux 9 can mount the
+filesystem and inspect it with its repair tools. Older draft ISOs with those
+features enabled are unsuitable for AlmaLinux 9. Separate home partitions,
+encryption and corruption recovery still need testing.
 
-The Alma 10 SELinux finalizer correction passed. The XFS profile disables parent
-pointers and atomic extent exchange so Alma 9 can mount it and its bundled repair
-tool can inspect it. A read-only clean-file repair scan passed; filesystem
-corruption recovery remains unqualified. Earlier ISOs enabling these features
-remain unsuitable for Alma 9.
-
-The shutdown initramfs lookup correction passed all recorded server reboots,
-including an ordinary Alma 9 reboot. Initial device-busy messages can still
-appear before the shutdown initramfs unmounts the old root. Alma 9 also rotates
-newer Fedora journals and cannot verify their format; all retained archives in
-the final rerun passed verification after rollback to Fedora. Structural checks
-use closed archives because upstream verification can race active journal writes.
-Authenticated user services passed on all three distributions despite nonfatal
-bootstrap PAM credential audit messages. Recorded GNOME/COSMIC graphical-login,
-switch and rollback cases are listed in the
-[recorded baseline VM matrix](../maintainers/workstation-rebase-qualification.md#current-complete-flow-matrix).
-The prior ISO (`6d27cf9a`) corrected native-policy labels for newly created
-homes/account files; prior workstation images (`3bdfcaa1`) added package-derived
-Avahi account provisioning and an Alma 9 Homebrew setup correction. Their fourteen
-recorded cross-distro GNOME/COSMIC flows passed native home/ICC type, Avahi account,
-real Homebrew execution, graphical-login, reboot and rollback checks.
-
-Current ISO source `480b323e` supplies native mDNS support, orders Avahi after
-network startup, and includes minimal English locale data. Destination images
-retain that English support across distributions. The older payload lacked the
-selected locale, so Anaconda used its C.UTF-8 fallback. This correction supplies
-data without forcing LANG/LC_ALL or resetting user preferences. Other languages
-and deliberately selected C locales remain separate qualification work.
-
-The current ISO passed strict bootstrap locale/Avahi/authentication/reboot checks.
-Five amended server/GNOME flows passed with destination source `dc78334d`.
-Earlier COSMIC image source `782560bf` corrects an older Alma 9 country-data
-schema that left its language page empty. Fresh-source Fedora→Alma 10,
-Alma 10→Alma 9 and Alma 9→Fedora COSMIC flows passed actual native welcome,
-graphical login, reboot, exact rollback and recovery. Missing flag fields derive
-from existing native country codes without changing names, identities or user
-preferences. The complete native/shared candidate publication passed independent receipt
-and reference checks, including the tested COSMIC image digests.
-
-Native repairs now address the portal shutdown panic, oversized welcome window,
-floating-dock rendering artifact and EL9 on-screen-keyboard startup failure.
-All three signed-candidate UEFI flows passed with real onboarding, graphical
-login, reboot and rollback. Normal images at `243ebb2b` passed all 45 native
-builds and publication. All three normal-image UEFI flows also passed real
-onboarding, login, ordinary reboot and exact rollback; see the
-[current repair evidence](../maintainers/workstation-rebase-qualification.md#normal-recipe-acceptance-2026-10-23-continuation).
-The bounded software-virtio samples have visible welcome controls, clean dock
-margins and no COSMIC panics/cores. Portal disconnect errors remain visible.
-Physical GPU behavior, arbitrary scaling, extended sessions and actual touch
-input remain unqualified, as do arbitrary applications, Brew packages and
-external LAN discovery.
-Keep testing disposable; prior image results do not qualify a replacement.
+See the [current qualification record](../maintainers/unified-installer.md#kde-integration-and-hardware-filtering)
+for the tested ISO and image revisions. Previous server and workstation VM
+results apply to their recorded images. They do not establish that a newer
+Fedora or AlmaLinux build can boot or roll back on your machine.
 
 If an earlier COSMIC image has an empty language page, use a console login to
 inspect the journal and `sudo bootc status`, then recover through the prior
@@ -101,8 +51,7 @@ The review shows hardware, distribution, role, desktop, driver, exact image tag,
 compatibility reasons and warnings. You can select another eligible image. Known
 architecture, CPU and driver incompatibilities cannot be overridden. Unknown graphics hardware gets an
 explicit manual fallback. See [how Current filters GPU drivers](choose-an-image.md#4-pick-a-driver-lane-if-the-distro-lane-supports-one).
-Apple Silicon/Asahi is unsupported. KDE and the updated rebase command need new
-VM evidence. Previous GNOME and COSMIC results apply to the recorded versions.
+Apple Silicon/Asahi is unsupported.
 
 Nothing is staged until you confirm. Setup checks registry metadata, resolves the
 native immutable digest and requires Current's image-signing policy. Failed
@@ -122,7 +71,17 @@ If you roll back to the original bootstrap, sign in locally or run `sudo current
 Choose whether to restart. Declining or leaving the new questionnaire keeps the
 previous completion receipt. Setup refuses a mismatched bootstrap or pending deployment.
 
-During PR qualification, use images containing the new reconciler:
+After setup is complete, run `current rebase` to choose another system.
+The picker filters the published list by the installed inventory, native
+architecture, CPU and graphics support. Check the image, digest and warnings
+before confirming. Use `sudo bootc status` to inspect the pending deployment.
+After the switch, check the desktop login, networking and your files before
+staging another image. If the new system fails, choose the previous deployment
+in the boot menu or use `sudo bootc rollback` and reboot. Shared user data
+and changes under `/var` do not roll back with the operating system.
+
+For PR testing, once the branch has published the verified shared images,
+select the test channel during bootstrap setup.
 
 ```bash
 sudo current setup --channel br-codex_unified-installer
