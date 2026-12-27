@@ -108,7 +108,7 @@ fi
             # Run the shipped wrapper and picker against an isolated hardware
             # root. All privileged operations stop at the stubbed sudo boundary.
             (tmp / 'sys/firmware/efi/efivars').mkdir(parents=True)
-            (tmp / 'sys/firmware/efi/efivars/SecureBoot-test').write_bytes(bytes(5))
+            (tmp / 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c').write_bytes(bytes(5))
             (tmp / 'proc').mkdir()
             (tmp / 'proc/cpuinfo').write_text(
                 'flags : cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave')

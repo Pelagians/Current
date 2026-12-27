@@ -6,6 +6,9 @@ import re
 import sys
 
 
+SUFFIX = {'x86_64': 'x64', 'aarch64': 'aa64'}
+
+
 def vendor(paths, suffix):
     shim, grub = 'shim' + suffix + '.efi', 'grub' + suffix + '.efi'
     vendors = set()
@@ -23,17 +26,22 @@ def vendor(paths, suffix):
     return owner
 
 
-def check(root, arch):
-    if not (root / 'sys/firmware/efi').is_dir():
-        return
-    suffix = {'x86_64': 'x64', 'aarch64': 'aa64'}[arch]
+def installed_vendor(root, arch):
+    suffix = SUFFIX[arch]
     # Only bootupd's installed inventory identifies what its diff can remove.
     # Other vendors may legitimately have files on the same ESP.
     state = json.loads((root / 'boot/bootupd-state.json').read_text())
     children = state['installed']['EFI']['filetree']['children']
     if not isinstance(children, dict):
         raise ValueError('invalid bootupd EFI inventory')
-    installed = vendor(children, suffix)
+    return vendor(children, suffix)
+
+
+def check(root, arch):
+    if not (root / 'sys/firmware/efi').is_dir():
+        return
+    installed = installed_vendor(root, arch)
+    suffix = SUFFIX[arch]
 
     # Mirror bootupd's versioned component layout and older update directory.
     lib = root / 'usr/lib'

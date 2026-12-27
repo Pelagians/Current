@@ -97,6 +97,24 @@ class Selection(unittest.TestCase):
             self.assertIsNone(self.select()['recommended'])
             self.assertEqual({row['driver'] for row in self.select()['candidates']}, {'standard'})
 
+    def test_secure_boot_follows_installed_loader_even_when_distro_changes(self):
+        for arch in ('x86_64', 'aarch64'):
+            for state in ('enabled', 'unknown'):
+                self.hardware.update(architecture=arch, secure_boot=state)
+                for vendor, allowed in [('fedora', {'fedora'}), ('almalinux', {'alma9', 'alma10'}),
+                                        ('other', set()), (None, set())]:
+                    self.hardware['efi_vendor'] = vendor
+                    with self.subTest(arch=arch, secure=state, vendor=vendor):
+                        self.assertEqual({c['platform'] for c in self.select()['candidates']}, allowed)
+                        for distro in ('fedora', 'alma9', 'alma10'):
+                            plan = self.select(distribution=distro, role='workstation', desktop='kde')
+                            self.assertEqual(bool(plan['candidates']), distro in allowed)
+                            if distro not in allowed:
+                                self.assertIn('Secure Boot', ' '.join(plan['blocked']))
+                                self.assertIsNone(plan['recommended'])
+                self.hardware.update(secure_boot='disabled', efi_vendor=None)
+                self.assertEqual({c['platform'] for c in self.select()['candidates']}, {'fedora', 'alma9', 'alma10'})
+
     def test_arm_platform_constraints(self):
         self.hardware['architecture'] = 'aarch64'
         for model in ('Apple M2', 'apple,t8103', 'Asahi Linux'):
@@ -139,14 +157,25 @@ class Selection(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data if isinstance(data, bytes) else data.encode())
             put('proc/cpuinfo', 'flags\t: ' + ' '.join(hw.V3) + '\nflags\t: ' + ' '.join(hw.V2))
-            put('sys/firmware/efi/efivars/SecureBoot-test', b'\x07\0\0\0\x01')
+            put('sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c', b'\x07\0\0\0\x01')
             for number, vendor in enumerate(('8086', '1002', '10de')):
                 base = f'sys/bus/pci/devices/0000:0{number}:00.0/'
                 put(base + 'class', '0x030000')
                 put(base + 'vendor', '0x' + vendor)
                 put(base + 'device', '0x2182')
             put('sys/bus/pci/devices/0000:03:00.0/class', '0x020000')
+            put('sys/firmware/efi/efivars/SecureBoot-other', bytes(5))
+            put('boot/bootupd-state.json', json.dumps({'installed': {'EFI': {'filetree': {
+                'children': {'fedora/shimx64.efi': {}, 'fedora/grubx64.efi': {}}}}}}))
             result = hw.discover(root, 'amd64')
+            self.assertEqual(result['efi_vendor'], 'fedora')
+            put('proc/cpuinfo', 'Features : aes fp asimd')
+            arm = hw.discover(root, 'arm64')
+            self.assertIsNone(arm['cpu_level'])
+            self.assertIsNone(arm['efi_vendor'])
+            self.assertFalse(hw.recommend(arm, self.rows, self.compat)['candidates'])
+            put('sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c', b'')
+            self.assertEqual(hw.discover(root, 'amd64')['secure_boot'], 'unknown')
             self.assertEqual(result['architecture'], 'x86_64')
             self.assertEqual(result['cpu_level'], 2)
             self.assertEqual(result['secure_boot'], 'enabled')
@@ -255,6 +284,14 @@ class Transactions(unittest.TestCase):
             self.stage()
         self.assertEqual(self.store.load()['phase'], 'recovery-required')
         self.assertIsNotNone(self.store.load()['source'])
+
+    def test_saved_choice_cannot_stage_foreign_kernel_with_secure_boot(self):
+        self.hardware.update(secure_boot='enabled', efi_vendor='fedora')
+        self.candidate.update(platform='alma9', image='alma9-server', reference='ghcr.io/pelagians/alma9-server:latest')
+        with self.assertRaisesRegex(ex.SetupError, 'Secure Boot'):
+            self.stage()
+        self.assertEqual(self.store.load()['phase'], 'not-configured')
+        self.assertFalse(self.run.calls)
 
     def test_metadata_failures_never_switch(self):
         for bad in ('missing', 'duplicate', 'descriptor', 'numeric-digest', 'non-object', 'numeric-revision', 'unguarded-efi',

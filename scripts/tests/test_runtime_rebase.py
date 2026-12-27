@@ -115,6 +115,16 @@ class Rebase(unittest.TestCase):
         self.assertEqual(rb.main(ARGV), 1)
         self.assertNotIn('REBASE_STAGED=', self.output.getvalue())
 
+    def test_secure_boot_excludes_foreign_kernels_in_picker_and_pinned_mode(self):
+        for state in ('enabled', 'unknown'):
+            self.machine.update(secure_boot=state, efi_vendor='fedora')
+            self.assertEqual(set(rb.choices(self.machine)), {'fedora-' + e for e in ('server', 'gnome', 'cosmic', 'kde')})
+            for target in ('alma9-server', 'alma10-kde'):
+                for args in (['--selection', target], ['--image', target, *ARGV[2:]]):
+                    self.assertEqual(rb.main(args), 1)
+                    self.assertIn('Secure Boot', self.errors.getvalue())
+        self.switch.assert_not_called()
+
     def test_manual_or_incompatible_gpu_cannot_force_pinned_stage(self):
         self.machine['gpus'] = [{'vendor': '10de', 'device': 'ffff'}]
         self.assertEqual(rb.main(ARGV), 1)

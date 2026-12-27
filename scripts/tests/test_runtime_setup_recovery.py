@@ -43,7 +43,7 @@ class SetupRecovery(unittest.TestCase):
         return ''
 
     def stage(self, restart=False):
-        return ex.stage(self.store, self.candidate, {}, self.bootc, policy_check=lambda _: None, restart=restart)
+        return ex.stage(self.store, self.candidate, {'secure_boot': 'disabled'}, self.bootc, policy_check=lambda _: None, restart=restart)
 
     def completed(self):
         self.stage()
@@ -145,7 +145,7 @@ class SetupRecovery(unittest.TestCase):
         self.assertEqual(self.store.load(), receipt)
 
     def test_kde_single_choice_confirms_and_rechecks_manual_selection(self):
-        result = {'hardware': {}, 'candidates': [self.candidate], 'recommended': self.candidate,
+        result = {'hardware': {}, 'blocked': [], 'candidates': [self.candidate], 'recommended': self.candidate,
                   'manual_selection_required': False}
         with patch.object(cli, 'stage') as stage, patch.object(cli, 'review'):
             for change in ({'manual_selection_required': True}, {'hardware': {'gpus': []}}, {'candidates': []}):

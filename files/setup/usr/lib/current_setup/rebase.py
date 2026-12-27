@@ -11,7 +11,7 @@ import sys
 
 from . import hardware
 from .execution import SetupError, Store, available, check_policy, command, matches, resolve, status
-from .matrix import DESKTOPS, FIELDS, expected_image
+from .matrix import ALLOWED_PLATFORMS, DESKTOPS, FIELDS, expected_image
 
 MATRIX = Path('/usr/share/current/image-matrix.tsv')
 COMPATIBILITY = Path('/usr/share/current/setup-compatibility.json')
@@ -137,7 +137,13 @@ def main(argv=None):
             if store.load()['phase'] not in ('not-configured', 'complete'):
                 raise SetupError('Finish or recover first boot with sudo current setup before rebasing')
             # Never trust catalogue paths, a candidate object or hardware supplied by a caller.
-            candidate = choices(hardware.discover(), interactive=not args.revision).get(image)
+            machine = hardware.discover()
+            platform = image.partition('-')[0]
+            if platform in ALLOWED_PLATFORMS:
+                restriction = hardware.kernel_restriction(machine, platform)
+                if restriction:
+                    raise SetupError(restriction)
+            candidate = choices(machine, interactive=not args.revision).get(image)
             if not candidate:
                 raise SetupError('The requested image is unavailable for this hardware')
             candidate['reference'] = args.namespace + '/' + image + ':' + (args.channel or 'latest')

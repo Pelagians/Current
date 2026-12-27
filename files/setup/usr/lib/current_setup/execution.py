@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from contextlib import contextmanager
 
+from .hardware import kernel_restriction
+
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 BOOTSTRAP = Path('/usr/share/current/bootstrap')
 PHASES = {'not-configured', 'image-selected', 'image-staged', 'destination-booted',
@@ -230,6 +232,9 @@ def check_policy(target, policy_path=Path('/etc/containers/policy.json'),
 
 def stage(store, candidate, hardware, run=command, policy_check=check_policy, boot_id=None, restart=False):
     """Caller supplies a candidate freshly recomputed from native hardware."""
+    restriction = kernel_restriction(hardware, candidate['platform'])
+    if restriction:
+        raise SetupError(restriction)
     state = store.load()
     source = restart_source(state, run) if restart else None
     if source:

@@ -35,7 +35,9 @@ def review(candidate, hardware):
     print('\nReview Current setup')
     for key in ('platform', 'role', 'environment', 'driver', 'reference', 'compatibility'):
         print(f"  {key}: {candidate[key]}")
-    print(f"  architecture: {hardware['architecture']}; CPU level: {hardware['cpu_level']}")
+    print(f"  architecture: {hardware['architecture']}")
+    if hardware['architecture'] == 'x86_64':
+        print(f"  CPU level: {hardware['cpu_level']}")
     print(f"  UEFI: {hardware['uefi']}; Secure Boot: {hardware['secure_boot']}")
     print('  GPUs: ' + (', '.join(f"{gpu['vendor']}:{gpu['device']} ({gpu['slot']})"
                                 for gpu in hardware['gpus']) or 'none detected'))
@@ -94,6 +96,8 @@ def wizard(args, store=None):
         if preferences['role'] == 'workstation':
             preferences['desktop'] = menu('Choose a desktop', [(name, name.upper()) for name in DESKTOPS])
     result = plan(args, preferences)
+    if result['blocked']:
+        raise SetupError(' '.join(result['blocked']))
     if not result['candidates']:
         print(json.dumps(result, indent=2))
         raise SetupError('No compatible candidate for these preferences. Run setup again to change them.')

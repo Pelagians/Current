@@ -4,6 +4,7 @@ import platform
 import re
 from pathlib import Path
 
+from .efi import installed_vendor
 from .matrix import DESKTOPS, load_rows
 
 V2 = set('cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2'.split())
@@ -35,20 +36,26 @@ def discover(root=Path('/'), architecture=None):
                      'subsystem_device': read(device / 'subsystem_device').lower().removeprefix('0x')})
     uefi = (root / 'sys/firmware/efi').is_dir()
     secure = 'unknown'
-    for efivar in (root / 'sys/firmware/efi/efivars').glob('SecureBoot-*'):
+    try:
+        # Only the UEFI global namespace defines this flag.
+        data = (root / 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c').read_bytes()
+        if len(data) == 5 and data[4] in (0, 1):
+            secure = 'enabled' if data[4] else 'disabled'
+    except OSError:
+        pass
+    owner = None
+    if uefi and secure != 'disabled':
         try:
-            data = efivar.read_bytes()
-            if len(data) == 5 and data[4] in (0, 1):
-                secure = 'enabled' if data[4] else 'disabled'
-        except OSError:
+            owner = installed_vendor(root, arch)
+        except (OSError, KeyError, TypeError, ValueError):
             pass
     model = ' '.join(filter(None, [read(root / 'sys/firmware/devicetree/base/compatible'),
                                    read(root / 'sys/firmware/devicetree/base/model'),
                                    read(root / 'sys/class/dmi/id/sys_vendor'),
                                    read(root / 'sys/class/dmi/id/product_name')]))
     return {'architecture': arch, 'cpu_flags': sorted(flags), 'gpus': gpus,
-            'uefi': uefi, 'secure_boot': secure, 'platform': model,
-            'cpu_level': (3 if V3 <= flags else 2 if V2 <= flags else 1) if flag_sets else None}
+            'uefi': uefi, 'secure_boot': secure, 'efi_vendor': owner, 'platform': model,
+            'cpu_level': (3 if V3 <= flags else 2 if V2 <= flags else 1) if arch == 'x86_64' and flag_sets else None}
 
 
 def catalogue(matrix_path, compatibility_path):
@@ -111,6 +118,21 @@ def gpu_driver(hardware, compatibility, warnings):
     return ('nvidia-open' if 'nvidia-open' in common else 'nvidia-580'), manual, reasons
 
 
+def kernel_restriction(hardware, platform):
+    """A signed OCI image can still contain a kernel rejected by the installed shim."""
+    if hardware.get('secure_boot') == 'disabled':
+        return None
+    owner = hardware.get('efi_vendor')
+    if owner not in ('fedora', 'almalinux'):
+        return ('Secure Boot may be active and the managed EFI vendor is unknown. '
+                'Check sudo bootupctl status before selecting an image.')
+    target = {'alma9': 'almalinux', 'alma10': 'almalinux', 'fedora': 'fedora'}
+    if platform != 'auto' and target.get(platform) != owner:
+        return (f'Secure Boot is enabled or unknown. The {owner} shim may reject the requested kernel. '
+                f'Choose an image from the installed EFI vendor ({owner}).')
+    return None
+
+
 def recommend(hardware, rows, compatibility, distribution='auto', role='server', desktop='gnome'):
     if distribution not in ('auto', 'fedora', 'alma10', 'alma9'):
         raise ValueError('Unknown distribution')
@@ -129,9 +151,15 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
         warnings.append('Generic ARM64 UEFI candidate only; board firmware and boot support are unqualified.')
     if hardware['secure_boot'] == 'unknown':
         warnings.append('Secure Boot status could not be read.')
+    restriction = kernel_restriction(hardware, distribution)
+    if restriction:
+        blocked.append(restriction)
+    elif hardware['secure_boot'] != 'disabled':
+        warnings.append(f"Secure Boot limits kernel selection to the managed EFI vendor ({hardware['efi_vendor']}).")
     driver, manual, gpu_reasons = gpu_driver(hardware, compatibility, warnings)
     environment = 'server' if role == 'server' else desktop
     lane = [r for r in rows if r['role'] == role and r['environment'] == environment
+            and not kernel_restriction(hardware, r['platform'])
             and r['architecture'] == arch and (distribution == 'auto' or r['platform'] == distribution)]
     if driver != 'standard' and lane and not any(r['driver'] == driver for r in lane):
         warnings.append(f'No {driver} image for this distribution and architecture. '
@@ -148,6 +176,10 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
             reasons.append('Architecture mismatch')
         if distribution != 'auto' and row['platform'] != distribution:
             continue
+        if distribution == 'auto' and not restriction:
+            conflict = kernel_restriction(hardware, row['platform'])
+            if conflict:
+                reasons.append(conflict)
         if row['driver'] != driver:
             reasons.append(f'Filtered by GPU selection and Secure Boot policy ({driver})')
         if arch == 'x86_64' and compatibility['cpu_levels'][row['platform']] > 1:
@@ -168,7 +200,7 @@ def recommend(hardware, rows, compatibility, distribution='auto', role='server',
         candidates.append(dict(row, reference=f"ghcr.io/pelagians/{row['image']}:latest",
                                compatibility='experimental', build_status='inventory-only', boot_qualified=False, driver_qualified=False,
                                warnings=notes, reasons=['Matches native architecture and requested role/desktop',
-                               'Meets native CPU requirements', *gpu_reasons]))
+                               *(['Meets native CPU requirements'] if arch == 'x86_64' else []), *gpu_reasons]))
     candidates.sort(key=lambda row: ('fedora', 'alma10', 'alma9').index(row['platform']))
     return {'schema': 1, 'hardware': hardware, 'preferences': {'distribution': distribution,
             'role': role, 'desktop': desktop}, 'recommended': None if manual or not candidates else candidates[0],
