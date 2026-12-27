@@ -173,17 +173,26 @@ class UnifiedISO(unittest.TestCase):
                     for dest in ('gnome', 'cosmic', 'kde'):
                         self.assertEqual(vm.workstation_target(source, desktop, target, dest), dest)
 
+    def test_cosmic_read_region_requires_account_and_confident_password(self):
+        account = '5\t1\t1\t1\t1\t1\t792\t256\t113\t14\t90\tcurrenttest\n'
+        password = '5\t1\t1\t1\t1\t2\t758\t299\t60\t11\t58\tPassword:\n'
+        tsv = 'level\n' + account
+        self.assertEqual(vm.cosmic_greeter_region(tsv, 1280, 800), (746, 295, 908, 319))
+        self.assertIsNone(vm.cosmic_greeter_region(tsv + account, 1280, 800))
+        self.assertIsNone(vm.greeter_password_field(tsv + password, 1280, 800))
+        self.assertEqual(vm.greeter_password_field(tsv + password.replace('\t58\t', '\t96\t'), 1280, 800), (788, 304))
+
     def test_sddm_requires_a_unique_password_field_near_the_vm_user(self):
         def word(label, x, y, confidence=95):
             return f'5\t1\t1\t1\t1\t1\t{x}\t{y}\t90\t20\t{confidence}\t{label}\n'
         header = 'level\n'
         user = word('currenttest', 590, 380)
         field = word('Password', 520, 455)
-        self.assertEqual(vm.sddm_password_field(header + user + field, 1280, 800), (565, 465))
+        self.assertEqual(vm.greeter_password_field(header + user + field, 1280, 800), (565, 465))
         for words in (user, field, user + user + field, user + field + field, user + word('Password', 520, 340),
                       user + word('Password', 1120, 455), user + word('Password', 520, 455, 45),
                       word('other', 590, 380) + field):
-            self.assertIsNone(vm.sddm_password_field(header + words, 1280, 800))
+            self.assertIsNone(vm.greeter_password_field(header + words, 1280, 800))
 
     def test_vm_rebase_receipt_ignores_echoed_program_and_requires_completion(self):
         echo = "> print('REBASE_STAGED='+json.dumps({'target':target}), flush=True)\r\n"

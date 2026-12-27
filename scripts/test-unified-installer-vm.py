@@ -334,7 +334,19 @@ def sddm_ocr_regions(gray):
     return boxes[0] if len(boxes) == 1 else []
 
 
-def control_ocr(evidence, name, kde=False):
+def cosmic_greeter_region(tsv, width, height):
+    # Locate the text between the padlock and reveal icon beneath the
+    # selected account. This region is only for OCR, never a click target.
+    account = visible_control(tsv, width, height, labels=('currenttest',), minimum_y=0)
+    if not account:
+        return None
+    _, x, y = account
+    if 102 <= x <= width - 60 and y + 56 <= height:
+        return x - 102, y + 32, x + 60, y + 56
+    return None
+
+
+def control_ocr(evidence, name, kde=False, cosmic_greeter=False):
     # Both readings come from the same unchanged QMP screenshot.
     from PIL import Image, ImageOps
     path = evidence / (name + '.png')
@@ -342,7 +354,11 @@ def control_ocr(evidence, name, kde=False):
         return subprocess.check_output(['tesseract', str(image), 'stdout', '--psm', str(psm), 'tsv'], text=True, stderr=subprocess.DEVNULL, timeout=30, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
     rows = [line.split('\t') for line in read(path, 11).splitlines()]
     image = Image.open(path).convert('RGB')
-    if kde:
+    if cosmic_greeter:
+        original = '\n'.join('\t'.join(row) for row in rows)
+        box = cosmic_greeter_region(original, image.width, image.height)
+        regions = [(box, 7)] if box else []
+    elif kde:
         # Locate the light Breeze entry on this frame. Inspect the user label
         # immediately above it as well. Geometry alone never authorizes input.
         regions = [(box, 7) for box in sddm_ocr_regions(image.convert('L'))]
@@ -361,7 +377,7 @@ def control_ocr(evidence, name, kde=False):
     for index, (box, psm) in enumerate(regions):
         crop = image.crop(box).convert('L')
         crop = crop.resize((crop.width * 3, crop.height * 3))
-        if kde:
+        if kde or cosmic_greeter:
             crop = ImageOps.autocontrast(ImageOps.invert(crop) if index == 0 else crop)
         derived = evidence / (name + '-ocr-button-' + str(index) + '.png')
         crop.save(derived)
@@ -383,8 +399,8 @@ def control_ocr(evidence, name, kde=False):
     (evidence / (name + '.tsv')).write_text(text)
     return text
 
-def sddm_password_field(tsv, width, height):
-    """Use a single visible Breeze password placeholder below the VM account."""
+def greeter_password_field(tsv, width, height):
+    """Use a single visible password placeholder below the VM account."""
     user = visible_control(tsv, width, height, labels=('currenttest',), minimum_y=0)
     field = visible_control(tsv, width, height, labels=('password', 'password:'), minimum_y=0)
     if (user and field and user[2] < field[2] < user[2] + height / 3
@@ -1165,29 +1181,21 @@ def run(args):
                     time.sleep(2)
                 vm.screenshot(stage + '-greeter')
                 path = evidence / (stage + '-greeter.png')
-                if desktop == 'kde':
-                    screen = control_ocr(evidence, stage + '-greeter', kde=True)
+                if desktop in ('kde', 'cosmic'):
+                    screen = control_ocr(evidence, stage + '-greeter', kde=desktop == 'kde',
+                                         cosmic_greeter=desktop == 'cosmic')
                 else:
                     screen = subprocess.check_output(['tesseract', str(path), 'stdout', 'tsv'],
                                                      text=True, stderr=subprocess.DEVNULL, timeout=30,
                                                      env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
                 (evidence / (stage + '-greeter-ocr.log')).write_text(screen)
-                if desktop == 'kde':
-                    # Breeze exposes the account and password box together. Do
+                if desktop in ('kde', 'cosmic'):
+                    # Both show the account and password box together. Do
                     # not send credentials merely because a user tile appeared.
                     width, height = Image.open(path).size
-                    field = sddm_password_field(screen, width, height)
+                    field = greeter_password_field(screen, width, height)
                     if field:
                         vm.qmp.click(*field, width, height)
-                        time.sleep(1)
-                        break
-                    time.sleep(5)
-                    continue
-                if desktop == 'cosmic':
-                    width, height = Image.open(path).size
-                    field = visible_control(screen, width, height, labels=('password', 'password:'), minimum_y=0)
-                    if field:
-                        vm.qmp.click(*field[1:], width, height)
                         time.sleep(1)
                         break
                     time.sleep(5)
