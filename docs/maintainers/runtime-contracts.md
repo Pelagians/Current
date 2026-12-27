@@ -4,33 +4,42 @@ These contracts define the owners of shared behavior and the safeguards that cha
 
 ## Cross-distro core contract
 
-Each platform's `core.yml` assembles the same baseline in build order.
+`recipes/layers/shared/core-base.yml` owns the low-level baseline shared by every supported image.
 
-1. `shared/core-base.yml` installs base packages, Vulkan tools, branding, OS
-   metadata, runtime files and the Current command. It includes
-   `shared/services.yml` for k3s, PCP and Tailscale, then
-   `shared/system-policy.yml` for groups, kernel arguments and masked services.
-   k3s server and agent units start disabled. PCP collects local metrics and
-   history. Tailscale enrollment remains an administrator choice.
-2. Alma images use `alma/core.yml` for EPEL, CRB, subscription-manager cleanup,
-   OpenTofu and Helm before the shared package transactions.
-3. `shared/core.yml` installs fastfetch, fzf, zstd, GCC, Distrobox and
-   podman-compose. It creates Distrobox helper links after installation,
-   installs Cockpit and copies the common Ceph module-load settings.
-4. The platform finishes its own transactions. For example, Fedora installs
-   dnf5-plugins and gets OpenTofu and Helm from its native repositories.
+That includes:
 
-Only servers include `shared/server.yml` for Ceph/RBD kernel modules and LVM
-tools. The cluster operator manages storage devices at runtime.
+- common core packages and runtime defaults
+- branding and `os-release` metadata
+- host Vulkan userland/tooling where supported by the platform lane
+- base runtime files and shared Justfile command surface
+- inclusion of cross-image service and policy layers
 
-On x86_64, `fedora/core.yml` and `alma10/core.yml` finish with ROCm before
-any NVIDIA driver setup. Alma 9 omits ROCm across all its driver variants.
+`recipes/layers/shared/core-base.yml` should not grow into a catch-all layer.
 
-Keep this order on Fedora. In a Fedora 45 x86_64 dependency check, installing
-the NVIDIA open stack first selected `ocl-icd`. It conflicts with the
-`OpenCL-ICD-Loader` required by `rocm-opencl-devel`, so `--skip-broken` could
-silently omit that development package. Resolving ROCm first selected a
-loader compatible with both stacks.
+Current delegated layers:
+
+- `recipes/layers/shared/services.yml` installs k3s with both units disabled, enables PCP metrics and history, and enables the Tailscale daemon.
+- `recipes/layers/shared/system-policy.yml`: shared groups, kernel args, and masked update/counting services
+
+`recipes/layers/shared/core.yml` owns the small distro-neutral host/operator package baseline shared by every supported image. It runs after `shared/core-base.yml` and any distro-family repository setup needed to make the shared package set available.
+
+ROCm userspace is not a universal cross-image promise. It belongs to the platform lanes that can support the package set cleanly, currently Alma 10 and Fedora. Alma 9 omits ROCm across its standard, open and R580 lanes.
+
+## Distro core deltas
+
+- `recipes/layers/alma/core.yml` owns Alma-family repository setup such as EPEL/CRB enablement and subscription-manager cleanup.
+- `recipes/layers/fedora/core.yml` owns the Fedora edge-lane delta such as `dnf5-plugins` and Fedora-specific package drift.
+- `recipes/layers/alma9/core.yml` and `recipes/layers/alma10/core.yml` own the remaining Alma-version drift that does not belong in the shared Alma-family layer.
+- `recipes/layers/alma10/core.yml` and `recipes/layers/fedora/core.yml` install ROCm on x86_64 before NVIDIA.
+
+## Shared tooling
+
+`recipes/layers/shared/core.yml` owns the remaining host/operator package baseline:
+
+- fastfetch, fzf, zstd, gcc, distrobox, podman-compose, and image-time Distrobox helper links (created after the package install)
+- Cockpit and common Ceph runtime payloads
+
+`recipes/layers/shared/server.yml` owns the server-only Ceph kernel/LVM package transaction.
 
 ## Flatpak contract
 
@@ -44,7 +53,7 @@ It owns:
 - shared managed system app set
 - Flatpak policy payloads under `files/flatpak/base/`
 - graphical session environment import for D-Bus activation and `systemd --user`
-- the system maintenance helper from `files/flatpak/cleanup/` used by startup hooks and Justfile targets
+- system-scope maintenance helper used by startup hooks and Justfile targets
 
 Managed system Flatpak transactions require root and use a fixed executable path and root-owned `/run/current-flatpak-maintenance.lock` with `flock`. Sequence: acquire lock, inspect the existing managed remote, enable enumeration and dependency use, run the operation, clean unused refs after a successful update, restore `--no-enumerate --use-for-deps`, release lock. An absent remote is allowed; an existing remote with an unexpected URL, disabled state, or disabled GPG verification is rejected for update/repair/setup. No remote trust keys or URLs are rewritten.
 
@@ -54,45 +63,41 @@ The BlueBuild v2 `ExecStart` is wrapped as one `setup` transaction, including fi
 
 There is no explicit GL/VAAPI extension warmup: Flatpak transaction metadata selects related extensions and hardware-specific branches. Explicit runtime installs auto-pin; historical pins cannot safely be attributed to Current and are left intact. Cleanup only calls `flatpak --system uninstall --unused -y --noninteractive`.
 
-`00-current-flatpak.rules` runs before upstream `org.freedesktop.Flatpak.rules`
-and the distro's `50-default.rules`. Current's `25-gnome.rules` does not handle
-Flatpak. For active local sessions, Current allows `appstream-update` and
-`metadata-update` without authentication. It returns `NOT_HANDLED` for
-`override-parental-controls-update` so upstream policy decides that action.
-All remaining Flatpak actions, including `override-parental-controls` and
-unknown future IDs, require wheel membership and `AUTH_ADMIN`. The scoped
-admin-identity rule selects wheel for all Flatpak actions. Per-user operations
-normally bypass the system helper. The host sudo policy governs sudo access
-and credential caching.
+`00-current-flatpak.rules` runs before upstream `org.freedesktop.Flatpak.rules` (which grants some wheel operations silently) and normal distro `50-default.rules`. Current's `25-gnome.rules` does not handle Flatpak. The Flatpak rule permits only `appstream-update` and `metadata-update` without authentication for active local sessions. It defers `override-parental-controls-update` to upstream policy. All remaining Flatpak actions, including unknown future IDs, require wheel membership and `AUTH_ADMIN`, not `AUTH_ADMIN_KEEP`. A scoped admin-identity rule enforces wheel across distro lanes without changing other services. Per-user operations normally do not invoke the system helper/polkit. Sudo/root authorization remains governed by the host sudo policy, including its credential-cache behavior.
 
 Audit sources: [Flatpak policy and helper](https://github.com/flatpak/flatpak/tree/ddcd5c4ebb545a7a1e7225a96bd44256c61ac5cb/system-helper), [Flatpak transaction dependency and pin handling](https://github.com/flatpak/flatpak/blob/ddcd5c4ebb545a7a1e7225a96bd44256c61ac5cb/common/flatpak-transaction.c), [BlueBuild default-flatpaks v2](https://github.com/blue-build/modules/tree/7d51cca7502a41ef4fd05ad75ff9702f2ef8d147/modules/default-flatpaks/v2/post-boot), and [polkit rule ordering](https://polkit.pages.freedesktop.org/polkit/polkit.8.html). The upstream action set includes `update-remote` and both parental-control overrides; `DeployAppstream` is a D-Bus method, not an allowed polkit action ID.
 
 Behavior tests run through `scripts/validate-runtime-artifacts.sh` using Python 3, Bash, flock, and Node.js. They model runtime branch migration and pin/dependency retention, exercise signal restoration and lock contention, and execute rule decisions and the installed command helpers. These are deterministic mocks, not proof of real Flatpak dependency resolution or a running polkit daemon. Image smoke tests must check the installed Flatpak version/action policy, complete distro/local rule ordering, authentication prompts, BlueBuild/systemd stop behavior, GNOME/KDE branch transitions, and actual graphics extensions. Administrators can override image policy with earlier local rules; inspect both `/etc/polkit-1/rules.d` and `/usr/share/polkit-1/rules.d` in basename order.
 
+The `workstation-gnome.yml`, `workstation-cosmic.yml` and `workstation-kde.yml` layers under `recipes/layers/shared/` own desktop portal backend selection and environment-specific Flatpak remotes and apps.
+
+Server recipes do not consume these layers and should not receive desktop portal backend logic.
+
+The system Flatpak model is intentionally opinionated. It reduces drift on multi-user workstations by keeping curated shared apps separate from each user's personal `flathub` installs.
+
 ## Workstation contract
 
-Each platform's `workstation.yml` starts with `shared/flatpak-base.yml` and
-`shared/workstation-common.yml`. The latter owns shared hardware support,
-media packages, diagnostics, graphical login, suspend, Homebrew and Brave
-Origin. Alma 10 and Fedora then add `shared/workstation-modern.yml` before
-their platform packages.
+`recipes/layers/shared/workstation-common.yml` owns shared workstation packages, tools and policy.
 
-The [desktop layers](workstation-layering.md) select the session, portal
-backend and managed Flatpaks together. Each ships a marker from
-`files/<desktop>/shared/usr/share/current/workstation/desktop.env` and runs
-the display manager check for that desktop. Servers omit these layers and
-the workstation Flatpak setup.
+`recipes/layers/shared/workstation-modern.yml` owns the extra workstation delta shared by the Alma 10 and Fedora lanes.
+
+Workstation images are the operator desktop and laptop lane. They should remain useful as normal desktop systems while still sharing the same image-based operating model as the server and lab lanes.
+
+## Workstation environment contract
+
+GNOME, COSMIC and KDE Plasma are workstation-environment implementations.
+
+- `workstation-gnome.yml` owns GNOME session, extension, Software integration, portal selection and GNOME-specific Flatpaks.
+- `workstation-gnome-modern.yml` owns the extra GNOME app delta shared by the Alma 10 and Fedora lanes.
+- `workstation-cosmic.yml` owns common COSMIC session, greeter, validation, portal selection and Flatpak remotes. `alma/cosmic.yml` and `fedora/cosmic.yml` own distro source/config drift.
+- `workstation-kde.yml` owns Plasma, SDDM and session validation. It checks the packaged portal configuration.
+- The shared display manager helper reads the marker from `files/<desktop>/shared/usr/share/current/workstation/desktop.env`.
 
 ## NVIDIA contract
 
 - `shared/nvidia-base.yml` owns the common NVIDIA repo bootstrap, NVIDIA container toolkit setup, NVIDIA PCP PMDA package, copied NVIDIA support payloads, and kernel args.
 - `shared/nvidia-open-common.yml` owns the open-driver helper shim.
-- `alma/nvidia-common.yml` sets up the CUDA repository and Alma NVIDIA release package.
-  `alma/nvidia-open.yml` installs the open driver. Alma 9 also verifies the open
-  kernel module in `alma9/nvidia-open.yml` and uses `alma9/nvidia-580.yml` for
-  the proprietary variant.
-- `alma/nvidia-workstation.yml` adds display tools and kernel arguments.
-  `alma9/nvidia-workstation.yml` includes these before the VAAPI backend.
+- `alma/nvidia-common.yml` and `alma/nvidia-open.yml` own the Alma-family NVIDIA lanes.
 - `fedora/nvidia-open.yml` owns the architecture-specific Fedora open-driver dispatcher on top of the shared NVIDIA layers.
 - `fedora/nvidia-580.yml` selects the proprietary R580 contract; `fedora/nvidia-open.yml` selects NVIDIA CUDA packages on x64 and native Negativo17 open modules on ARM. R580 on both CPUs and ARM open use `fedora/nvidia-akmod.yml` for the exact signed header pair, kernel-preserving transactions, image-time module build, flavour/vermagic verification and cleanup. x64 open skips that akmod transaction. ARM open CUDA uses Negativo17's `cuda`/`cuda-devel` packages explicitly.
 - `fedora/nvidia-workstation.yml` installs the common workstation userspace extras, selecting the R580, x64 open or ARM open repository from the existing variant and native architecture. Temporary Negativo17 repository files are removed after the transaction.
