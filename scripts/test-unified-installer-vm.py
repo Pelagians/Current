@@ -929,8 +929,12 @@ def run(args):
                 raise RuntimeError('GRUB rejected command: ' + output)
         # Only the automated boot uses a serial console. Surface the last
         # initrd job if a guest stalls before Anaconda starts.
-        trace = ' rd.systemd.log_level=debug rd.systemd.log_target=console rd.systemd.show_status=1 rd.plymouth=0' if args.trace_initrd else ''
+        trace = ''
         if args.trace_initrd:
+            # Avoid flooding the emulated PL011 while QMP is reading the
+            # monitor. The regular initrd status output remains enabled.
+            if not slow:
+                trace = ' rd.systemd.log_level=debug rd.systemd.log_target=console rd.systemd.show_status=1 rd.plymouth=0'
             # Ask the Anaconda generator to attach tmux to the serial
             # console for diagnosis even if default.target uses /usr/lib.
             trace += ' systemd.unit=anaconda.target'
