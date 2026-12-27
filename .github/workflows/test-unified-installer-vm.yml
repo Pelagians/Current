@@ -3,10 +3,6 @@ name: Qualify unified installer in disposable UEFI VM
 on:
   workflow_dispatch:
     inputs:
-      trace_shutdown:
-        type: boolean
-        description: Test a temporary dracut hook on Fedora 45 without changing the boot image
-        default: false
       trace_login:
         type: boolean
         description: Observe failed D-Bus or logind startup on the disposable rebase guest
@@ -135,7 +131,6 @@ jobs:
           github-token: ${{ github.token }}
       - name: Exercise original ISO and first boot on a new virtual disk
         env:
-          TRACE_SHUTDOWN: ${{ inputs.trace_shutdown }}
           TRACE_LOGIN: ${{ inputs.trace_login }}
           TRACE_INITRD: ${{ inputs.trace_initrd }}
           ISO_REVISION: ${{ inputs.iso_revision }}
@@ -149,7 +144,6 @@ jobs:
           IMAGE_REVISION: ${{ inputs.image_revision }}
         run: |
           extra=()
-          if [[ "$TRACE_SHUTDOWN" == true ]]; then extra+=(--trace-shutdown); fi
           if [[ "$TRACE_LOGIN" == true ]]; then extra+=(--trace-login); fi
           if [[ "$TRACE_INITRD" == true ]]; then extra+=(--trace-initrd); fi
           scenario="$SCENARIO"

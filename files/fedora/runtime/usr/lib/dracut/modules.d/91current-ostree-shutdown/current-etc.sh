@@ -2,12 +2,11 @@
 # systemd 262 may park a busy /etc bind outside /oldroot. Dracut has
 # moved that tree under /oldsys/run by the time shutdown hooks run.
 while read -r _ _ _ root mp rest; do
-    case "$rest" in *" - xfs "*) info "Current VM XFS: $root $mp $rest" ;; esac
     case "$mp" in
         /oldsys/run/shutdown/mounts/*) ;;
         *) continue ;;
     esac
-    case "$rest" in *" - xfs "*) ;; *) continue ;; esac
+    case "$rest" in ro,*" - xfs "*) ;; *) continue ;; esac
     name=${mp##*/}
     [ "$mp" = "/oldsys/run/shutdown/mounts/$name" ] && [ "${#name}" -eq 16 ] || continue
     case "$name" in *[!0-9a-f]*) continue ;; esac

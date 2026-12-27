@@ -21,4 +21,10 @@ for image in "${images[@]}"; do
   else
     ln -s initramfs.img "$alias"
   fi
+  if [[ -f "${root%/}/usr/lib/dracut/modules.d/91current-ostree-shutdown/module-setup.sh" ]]; then
+    lsinitrd -m "$alias" | grep -Fx 'current-ostree-shutdown' >/dev/null || {
+      printf 'Missing Current OSTree shutdown hook in %s\n' "$alias" >&2
+      exit 1
+    }
+  fi
 done

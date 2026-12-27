@@ -1,6 +1,11 @@
 modules:
   # Fedora distro delta layered after shared/core.yml.
 
+  - type: files
+    files:
+      - source: fedora/runtime
+        destination: /
+
   - type: dnf
     install:
       install-weak-deps: false
