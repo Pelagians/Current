@@ -40,11 +40,14 @@ rpm --define "_topdir $top" -i /tmp/native.src.rpm
 download "https://codeload.github.com/coreos/bootupd/tar.gz/refs/tags/v$version" \
     "$top/SOURCES/fixtures.tar.gz" "$fixtures"
 cp evr.patch fedora45-state.json "$top/SOURCES/"
+# Upstream parse_evr recognizes only native .ARCH suffixes. Its two RPM
+# parser tests hardcode .x86_64. Adapt only their test data on native ARM.
 sed -i -e "s/^Release:.*/Release: ${nvr#*-}.current1/" \
     -e '/^Source1:/a Source2: fixtures.tar.gz\nSource3: fedora45-state.json\nPatch900: evr.patch' \
+    -e '/^%cargo_prep/i %ifarch aarch64\nsed -i "/^mod tests {/,\$ { s/\\.x86_64/.aarch64/g; s/-x64-/-aa64-/g; }" src/packagesystem.rs\n%endif' \
     -e '/^%cargo_prep/i tar -xzf %{SOURCE2} --strip-components=1 bootupd-%{version}/tests/fixtures\ncp %{SOURCE3} tests/fixtures/' \
     -e '/^%changelog/i %check\n%cargo_test -- --bin bootupd -- model::test packagesystem::tests model_legacy::test\n' \
     "$top/SPECS/rust-bootupd.spec"
-CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=3 rpmbuild --define "_topdir $top" -bb "$top/SPECS/rust-bootupd.spec"
+CARGO_NET_OFFLINE=true rpmbuild --define "_topdir $top" -bb "$top/SPECS/rust-bootupd.spec"
 mkdir /out
 cp "$top"/RPMS/*/bootupd-"$nvr.current1".*.rpm /out/
