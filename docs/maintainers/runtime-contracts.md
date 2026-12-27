@@ -4,54 +4,33 @@ These contracts define the owners of shared behavior and the safeguards that cha
 
 ## Cross-distro core contract
 
-`recipes/layers/shared/core-base.yml` owns the low-level baseline shared by every supported image.
+Each platform's `core.yml` assembles the same baseline in build order.
 
-That includes:
+1. `shared/core-base.yml` installs base packages, Vulkan tools, branding, OS
+   metadata, runtime files and the Current command. It includes
+   `shared/services.yml` for k3s, PCP and Tailscale, then
+   `shared/system-policy.yml` for groups, kernel arguments and masked services.
+   k3s server and agent units start disabled. PCP collects local metrics and
+   history. Tailscale enrollment remains an administrator choice.
+2. Alma images use `alma/core.yml` for EPEL, CRB, subscription-manager cleanup,
+   OpenTofu and Helm before the shared package transactions.
+3. `shared/core.yml` installs fastfetch, fzf, zstd, GCC, Distrobox and
+   podman-compose. It creates Distrobox helper links after installation,
+   installs Cockpit and copies the common Ceph module-load settings.
+4. The platform finishes its own transactions. For example, Fedora installs
+   dnf5-plugins and gets OpenTofu and Helm from its native repositories.
 
-- common core packages and runtime defaults
-- branding and `os-release` metadata
-- host Vulkan userland/tooling where supported by the platform lane
-- base runtime files and shared Justfile command surface
-- inclusion of cross-image feature and policy layers
+Only servers include `shared/server.yml` for Ceph/RBD kernel modules and LVM
+tools. The cluster operator manages storage devices at runtime.
 
-`recipes/layers/shared/core-base.yml` should not grow into a catch-all layer. Shared features with their own policy surface should live in explicit feature or policy layers.
+On x86_64, `fedora/core.yml` and `alma10/core.yml` finish with ROCm before
+any NVIDIA driver setup. Alma 9 omits ROCm across all its driver variants.
 
-Current delegated layers:
-
-- `recipes/layers/features/k3s.yml`: k3s binary and disabled server/agent unit baseline
-- `recipes/layers/features/pcp.yml`: PCP local metrics collection and history
-- `recipes/layers/features/tailscale.yml`: Tailscale package and daemon baseline
-- `recipes/layers/shared/system-policy.yml`: shared groups, kernel args, and masked update/counting services
-
-`recipes/layers/shared/core.yml` owns the small distro-neutral host/operator package baseline shared by every supported image. It runs after `shared/core-base.yml` and any distro-family repository setup needed to make the shared package set available.
-
-ROCm userspace is not a universal cross-image promise. It belongs to the platform lanes that can support the package set cleanly, currently Alma 10 and Fedora. Alma 9 omits ROCm across its standard, open and R580 lanes.
-
-## Distro core deltas
-
-- `recipes/layers/alma/core.yml` owns Alma-family repository setup such as EPEL/CRB enablement and subscription-manager cleanup.
-- `recipes/layers/fedora/core.yml` owns the Fedora edge-lane delta such as `dnf5-plugins` and Fedora-specific package drift.
-- `recipes/layers/alma9/core.yml` and `recipes/layers/alma10/core.yml` own only the remaining Alma-version drift that does not belong in the shared Alma-family layer.
-- `recipes/layers/alma10/rocm.yml` and `recipes/layers/fedora/rocm.yml` own their architecture-guarded ROCm transactions.
-
-## Feature overlays and shared remainder
-
-`recipes/layers/features/cockpit.yml` owns the Cockpit admin surface.
-
-`recipes/layers/features/ceph.yml` owns common Ceph runtime payloads on every image. `features/ceph-host.yml` owns the shared server-only kernel/LVM package transaction.
-
-`recipes/layers/features/k3s.yml` owns shared k3s runtime capability.
-
-`recipes/layers/features/pcp.yml` owns shared PCP runtime capability.
-
-`recipes/layers/features/tailscale.yml` owns shared Tailscale runtime capability.
-
-`recipes/layers/shared/system-policy.yml` owns shared system policy that is not tied to one distro or role.
-
-`recipes/layers/shared/core.yml` owns the remaining host/operator package baseline:
-
-- fastfetch, fzf, zstd, gcc, distrobox, podman-compose, and image-time Distrobox helper links (created after the package install)
-- inclusion of Cockpit and Ceph feature overlays
+Keep this order on Fedora. In a Fedora 45 x86_64 dependency check, installing
+the NVIDIA open stack first selected `ocl-icd`. It conflicts with the
+`OpenCL-ICD-Loader` required by `rocm-opencl-devel`, so `--skip-broken` could
+silently omit that development package. Resolving ROCm first selected a
+loader compatible with both stacks.
 
 ## Flatpak contract
 
@@ -65,8 +44,7 @@ It owns:
 - shared managed system app set
 - Flatpak policy payloads under `files/flatpak/base/`
 - graphical session environment import for D-Bus activation and `systemd --user`
-
-`recipes/layers/shared/flatpak-cleanup.yml` owns the system-scope maintenance helper used by startup hooks and Justfile targets.
+- the system maintenance helper from `files/flatpak/cleanup/` used by startup hooks and Justfile targets
 
 Managed system Flatpak transactions require root and use a fixed executable path and root-owned `/run/current-flatpak-maintenance.lock` with `flock`. Sequence: acquire lock, inspect the existing managed remote, enable enumeration and dependency use, run the operation, clean unused refs after a successful update, restore `--no-enumerate --use-for-deps`, release lock. An absent remote is allowed; an existing remote with an unexpected URL, disabled state, or disabled GPG verification is rejected for update/repair/setup. No remote trust keys or URLs are rewritten.
 
@@ -82,42 +60,30 @@ Audit sources: [Flatpak policy and helper](https://github.com/flatpak/flatpak/tr
 
 Behavior tests run through `scripts/validate-runtime-artifacts.sh` using Python 3, Bash, flock, and Node.js. They model runtime branch migration and pin/dependency retention, exercise signal restoration and lock contention, and execute rule decisions and the installed command helpers. These are deterministic mocks, not proof of real Flatpak dependency resolution or a running polkit daemon. Image smoke tests must check the installed Flatpak version/action policy, complete distro/local rule ordering, authentication prompts, BlueBuild/systemd stop behavior, GNOME/KDE branch transitions, and actual graphics extensions. Administrators can override image policy with earlier local rules; inspect both `/etc/polkit-1/rules.d` and `/usr/share/polkit-1/rules.d` in basename order.
 
-The `flatpak-gnome.yml`, `flatpak-cosmic.yml` and `flatpak-kde.yml` layers under `recipes/layers/shared/` own desktop portal backend selection and environment-specific Flatpak remotes and apps.
-
-Server recipes do not consume these layers and should not receive desktop portal backend logic.
-
-The system Flatpak model is intentionally opinionated. It reduces drift on multi-user workstations by keeping curated shared apps separate from each user's personal `flathub` installs.
-
 ## Workstation contract
 
-`recipes/layers/shared/workstation-common.yml` is the DE-agnostic workstation orchestrator.
+Each platform's `workstation.yml` starts with `shared/flatpak-base.yml` and
+`shared/workstation-common.yml`. The latter owns shared hardware support,
+media packages, diagnostics, graphical login, suspend, Homebrew and Brave
+Origin. Alma 10 and Fedora then add `shared/workstation-modern.yml` before
+their platform packages.
 
-It should stay small and delegate real ownership to explicit sublayers:
-
-- `workstation-substrate.yml`: shared desktop, hardware, audio, printing, scanning, camera, input, language, and base workstation packages
-- `workstation-admin-tools.yml`: workstation-only diagnostics, storage, network, and admin utilities
-- `workstation-policy.yml`: graphical target, display-manager reconciliation, and workstation sleep policy
-- `workstation-user-tools.yml`: opinionated user-facing workstation tooling such as Homebrew and Brave Origin
-
-`recipes/layers/shared/workstation-modern.yml` owns the extra workstation delta shared by the Alma 10 and Fedora lanes.
-
-Workstation images are the operator desktop and laptop lane. They should remain useful as normal desktop systems while still sharing the same image-based operating model as the server and lab lanes.
-
-## Workstation environment contract
-
-GNOME, COSMIC and KDE Plasma are workstation-environment implementations.
-
-- `workstation-gnome.yml` owns GNOME session, extension, and Software integration behavior; `flatpak-gnome.yml` owns GNOME portal selection and GNOME-specific Flatpaks.
-- `workstation-gnome-modern.yml` owns the extra GNOME app delta shared by the Alma 10 and Fedora lanes.
-- `workstation-cosmic.yml` owns common COSMIC session, greeter, and validation; `flatpak-cosmic.yml` owns COSMIC portal selection and COSMIC Flatpak remotes; `alma/cosmic.yml` and `fedora/cosmic.yml` own distro source/config drift.
-- `workstation-kde.yml` owns Plasma, SDDM and session validation. `flatpak-kde.yml` checks the packaged portal configuration.
-- The shared display manager helper reads the marker from `files/<desktop>/shared/usr/share/current/workstation/desktop.env`.
+The [desktop layers](workstation-layering.md) select the session, portal
+backend and managed Flatpaks together. Each ships a marker from
+`files/<desktop>/shared/usr/share/current/workstation/desktop.env` and runs
+the display manager check for that desktop. Servers omit these layers and
+the workstation Flatpak setup.
 
 ## NVIDIA contract
 
 - `shared/nvidia-base.yml` owns the common NVIDIA repo bootstrap, NVIDIA container toolkit setup, NVIDIA PCP PMDA package, copied NVIDIA support payloads, and kernel args.
 - `shared/nvidia-open-common.yml` owns the open-driver helper shim.
-- `shared/nvidia-common.yml` and `shared/nvidia-open.yml` own the Alma-family NVIDIA lanes.
+- `alma/nvidia-common.yml` sets up the CUDA repository and Alma NVIDIA release package.
+  `alma/nvidia-open.yml` installs the open driver. Alma 9 also verifies the open
+  kernel module in `alma9/nvidia-open.yml` and uses `alma9/nvidia-580.yml` for
+  the proprietary variant.
+- `alma/nvidia-workstation.yml` adds display tools and kernel arguments.
+  `alma9/nvidia-workstation.yml` includes these before the VAAPI backend.
 - `fedora/nvidia-open.yml` owns the architecture-specific Fedora open-driver dispatcher on top of the shared NVIDIA layers.
 - `fedora/nvidia-580.yml` selects the proprietary R580 contract; `fedora/nvidia-open.yml` selects NVIDIA CUDA packages on x64 and native Negativo17 open modules on ARM. R580 on both CPUs and ARM open use `fedora/nvidia-akmod.yml` for the exact signed header pair, kernel-preserving transactions, image-time module build, flavour/vermagic verification and cleanup. x64 open skips that akmod transaction. ARM open CUDA uses Negativo17's `cuda`/`cuda-devel` packages explicitly.
 - `fedora/nvidia-workstation.yml` installs the common workstation userspace extras, selecting the R580, x64 open or ARM open repository from the existing variant and native architecture. Temporary Negativo17 repository files are removed after the transaction.

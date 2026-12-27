@@ -1,0 +1,50 @@
+---
+modules:
+  # Administrators select k3s server or agent mode at runtime.
+  - type: files
+    files:
+      - source: k3s/shared
+        destination: /
+
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/install-k3s.sh
+
+  - type: systemd
+    system:
+      disabled:
+        - k3s.service
+        - k3s-agent.service
+
+  # PCP collects local metrics and keeps their history.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - pcp
+
+  - type: systemd
+    system:
+      enabled:
+        - pmcd.service
+        - pmlogger.service
+
+  # Enable Tailscale here. Administrators enroll hosts at runtime.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eux;
+        . /usr/share/current/os-release-meta.env;
+        if [ "${EL_FAMILY}" = "true" ]; then
+        repo_url="https://pkgs.tailscale.com/stable/rhel/${EL_MAJOR}/tailscale.repo";
+        else
+        repo_url="https://pkgs.tailscale.com/stable/fedora/tailscale.repo";
+        fi;
+        curl -fsSL "${repo_url}" -o /etc/yum.repos.d/tailscale.repo;
+        sed -i 's/^enabled=1$/enabled=0/' /etc/yum.repos.d/tailscale.repo;
+        dnf -y --enablerepo tailscale-stable install tailscale
+
+  - type: systemd
+    system:
+      enabled:
+        - tailscaled.service

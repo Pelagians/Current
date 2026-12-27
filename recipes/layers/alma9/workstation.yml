@@ -1,5 +1,8 @@
 ---
 modules:
+  - from-file: layers/shared/flatpak-base.yml
+  - from-file: layers/shared/workstation-common.yml
+
   - type: dnf
     install:
       install-weak-deps: false

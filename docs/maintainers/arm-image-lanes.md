@@ -26,13 +26,12 @@ or an ARM installer ISO.
 
 ## Package differences
 
-ROCm installation is extracted into `layers/alma10/rocm.yml` and
-`layers/fedora/rocm.yml`, included by shared recipes with x64-only transactions.
-ARM skips these transactions: Fedora ARM metadata includes rocm-smi but does not include the
-required rocminfo/rocm-hip-devel/rocm-opencl-devel set. The x64 package intent is
-preserved. Intel microcode and thermald installation is conditional on x86_64
-in the shared workstation substrate. Required ARM packages are not silently
-skipped by a broad package fallback.
+The last transactions in `layers/alma10/core.yml` and `layers/fedora/core.yml`
+install ROCm on x86_64 [before NVIDIA setup](runtime-contracts.md#cross-distro-core-contract).
+On ARM they exit before any repository or package changes. Fedora ARM metadata
+includes rocm-smi but lacks the full rocminfo/rocm-hip-devel/rocm-opencl-devel set.
+The shared `workstation-common.yml` also limits Intel microcode and thermald
+installation to x86_64.
 
 The first 32-image CI run built 19 images successfully. It exposed three missing
 Alma ARM packages in the normal runtime repositories: Alma 9

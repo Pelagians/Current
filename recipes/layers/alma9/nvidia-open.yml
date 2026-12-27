@@ -1,6 +1,6 @@
 modules:
   # Alma's signed EL9 repository publishes native open kABI modules on both CPUs.
-  - from-file: layers/shared/nvidia-open.yml
+  - from-file: layers/alma/nvidia-open.yml
   - type: containerfile
     snippets:
       - >-

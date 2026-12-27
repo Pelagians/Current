@@ -122,23 +122,18 @@ test -f files/workstation/shared/usr/libexec/current-workstation-dm-apply
 grep -q 'desktop_env_file="/usr/share/current/workstation/desktop.env"' files/workstation/shared/usr/libexec/current-workstation-dm-apply
 grep -q 'CURRENT_DESKTOP' files/workstation/shared/usr/libexec/current-workstation-dm-apply
 
-grep -q 'from-file: layers/shared/workstation-substrate.yml' recipes/layers/shared/workstation-common.yml
-grep -q 'from-file: layers/shared/workstation-media.yml' recipes/layers/shared/workstation-common.yml
-grep -q 'from-file: layers/shared/workstation-admin-tools.yml' recipes/layers/shared/workstation-common.yml
-grep -q 'from-file: layers/shared/workstation-policy.yml' recipes/layers/shared/workstation-common.yml
-grep -q 'from-file: layers/shared/workstation-user-tools.yml' recipes/layers/shared/workstation-common.yml
-reject_matches -q 'brave-browser-rpm-beta' recipes/layers/shared/workstation-common.yml
-reject_matches -q 'current-workstation-dm-apply.service' recipes/layers/shared/workstation-common.yml
-grep -q '^        - ModemManager$' recipes/layers/shared/workstation-substrate.yml
-grep -q '^        - libva$' recipes/layers/shared/workstation-media.yml
-grep -q '^        - libvdpau$' recipes/layers/shared/workstation-media.yml
-grep -q '^        - mesa-dri-drivers$' recipes/layers/shared/workstation-media.yml
+workstation=recipes/layers/shared/workstation-common.yml
+reject_matches -q 'brave-browser-rpm-beta' "$workstation"
+for package in ModemManager libva libvdpau mesa-dri-drivers tcpdump; do
+  grep -Fxq "        - $package" "$workstation"
+done
+grep -q 'source: workstation/shared' "$workstation"
+grep -q 'current-workstation-dm-apply.service' "$workstation"
+grep -q 'source: workstation/user-tools' "$workstation"
+grep -q 'dnf install -y brave-origin$' "$workstation"
 grep -q '^        - libva-utils$' recipes/layers/alma9/workstation.yml
 grep -q 'libva-nvidia-driver' recipes/layers/alma9/nvidia-workstation.yml
 reject_matches -q 'libva-nvidia-driver' recipes/layers/alma9/nvidia-580.yml
-grep -q '^        - tcpdump$' recipes/layers/shared/workstation-admin-tools.yml
-grep -q 'current-workstation-dm-apply.service' recipes/layers/shared/workstation-policy.yml
-grep -q 'dnf install -y brave-origin$' recipes/layers/shared/workstation-user-tools.yml
 test -f files/workstation/user-tools/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
 grep -Eq '^L\+ /var/opt/brave\.com .*/usr/lib/opt/brave\.com$' files/workstation/user-tools/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
 
@@ -152,27 +147,25 @@ reject_matches -q '/etc/current/dns' recipes/layers/shared/core.yml
 reject_matches -q '/etc/current/firewall' recipes/layers/shared/core.yml
 reject_matches -q '/etc/current' recipes/layers/shared/core.yml
 
-grep -q 'from-file: layers/features/k3s.yml' recipes/layers/shared/core-base.yml
-grep -q 'from-file: layers/features/pcp.yml' recipes/layers/shared/core-base.yml
-grep -q 'from-file: layers/features/tailscale.yml' recipes/layers/shared/core-base.yml
+grep -q 'from-file: layers/shared/services.yml' recipes/layers/shared/core-base.yml
 grep -q 'from-file: layers/shared/system-policy.yml' recipes/layers/shared/core-base.yml
 reject_matches -q 'tailscale.repo' recipes/layers/shared/core-base.yml
 reject_matches -q 'pmcd.service' recipes/layers/shared/core-base.yml
 reject_matches -q 'bootc-fetch-apply-updates' recipes/layers/shared/core-base.yml
-grep -q '^        - pcp$' recipes/layers/features/pcp.yml
-grep -q 'pmcd.service' recipes/layers/features/pcp.yml
-grep -q 'tailscale.repo' recipes/layers/features/tailscale.yml
-grep -q 'tailscaled.service' recipes/layers/features/tailscale.yml
+grep -q '^        - pcp$' recipes/layers/shared/services.yml
+grep -q 'pmcd.service' recipes/layers/shared/services.yml
+grep -q 'tailscale.repo' recipes/layers/shared/services.yml
+grep -q 'tailscaled.service' recipes/layers/shared/services.yml
 grep -q 'bootc-fetch-apply-updates.service' recipes/layers/shared/system-policy.yml
 grep -q 'transparent_hugepage=madvise' recipes/layers/shared/system-policy.yml
 
 test -f files/k3s/shared/usr/lib/systemd/system/k3s.service
 test -f files/k3s/shared/usr/lib/systemd/system/k3s-agent.service
 grep -q "version='v1.36.1+k3s1'" files/scripts/install-k3s.sh
-reject_matches -q 'current cluster' recipes/layers/features/k3s.yml
+reject_matches -q 'current cluster' recipes/layers/shared/services.yml
 
 test -f files/ceph-host/shared/usr/lib/modules-load.d/90-current-ceph-host.conf
-grep -q 'from-file: layers/features/ceph.yml' recipes/layers/shared/core.yml
+grep -q 'source: ceph-host/shared' recipes/layers/shared/core.yml
 
 grep -q '^        - pcp-pmda-nvidia-gpu$' recipes/layers/shared/nvidia-base.yml
 grep -q 'nvidia-container-toolkit.repo' recipes/layers/shared/nvidia-base.yml

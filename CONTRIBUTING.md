@@ -6,16 +6,14 @@ Start with the [maintainer map](docs/maintainers/README.md) to find the owner of
 
 ## Start with the image contract
 
-Before changing a layer, decide which role and tier should own that behavior.
+Find the [image recipe](recipes/README.md) and use the
+[layer map](recipes/layers/README.md) to locate the owner. Put shared steps in
+the platform core or workstation sequence. Keep desktop packages, portals and
+managed apps together. Keep version-specific changes under the matching platform.
 
-- shared low-level base behavior belongs in `recipes/layers/shared/core-base.yml`
-- shared cross-distro core tooling belongs in `recipes/layers/shared/core.yml`
-- shared Cockpit / Ceph / k3s / PCP / Tailscale behavior belongs in `recipes/layers/features/*.yml`
-- shared system policy belongs in `recipes/layers/shared/system-policy.yml`
-- workstation behavior belongs in `workstation-common` plus explicit workstation sublayers
-- workstation app governance belongs in the Flatpak layers under `recipes/layers/shared/flatpak-*.yml`
-- distro-family or distro-version drift belongs under `recipes/layers/alma/`, `recipes/layers/alma9/`, `recipes/layers/alma10/`, or `recipes/layers/fedora/`
-- optional capabilities belong under `recipes/layers/features/`
+Before and after a structural change, compare the affected recipes with
+`bluebuild generate --display-full-recipe`. Preserve module order and separate
+package transactions unless the change explicitly calls for different behavior.
 
 ## Keep public and maintainer docs in sync
 

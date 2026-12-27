@@ -66,8 +66,13 @@ published; PR tags identify merge candidates. See [image publishing](image-publi
 
 `scripts/image_matrix.py` owns TSV validation and recursive recipe includes.
 The renderer CLI, index publisher, composition validator and Alma 9 NVIDIA
-preflight use it. `validate_image_recipes.py` checks composition; the shell
-entrypoint also checks CI wiring and invokes image regression discovery.
+preflight use it. `validate_image_recipes.py` checks layer selection, ordering
+and shared package ownership. It flags layer files unreachable from any supported
+recipe. The shell entrypoint checks CI wiring and runs the image regressions.
+
+For structural changes, compare [expanded BlueBuild recipes](../../recipes/README.md)
+before and after the edit. The include walker checks file order. BlueBuild also
+shows the exact position of modules inside each file.
 
 CI runs the live Alma 9 R580 package preflight separately:
 

@@ -10,18 +10,17 @@ select CPU-specific package work explicitly; CI selects architecture before role
 | --- | --- |
 | Supported image/platform/desktop/driver combinations | Shipped TSV manifest |
 | Image composition and OCI platforms | `recipes/images/server/<platform>/` or `recipes/images/workstation/<environment>/<platform>/` |
-| Low-level baseline, payloads and command surface | `recipes/layers/shared/core-base.yml` |
-| Distro repository setup | `recipes/layers/alma/core.yml` and version/platform layers |
-| Cross-distro operator tools and Distrobox compatibility links | `recipes/layers/shared/core.yml` |
-| Individual capabilities | `recipes/layers/features/` |
-| Workstation policy and desktop implementations | `recipes/layers/shared/workstation-*.yml` and matching `files/` trees |
+| Core and workstation assembly | `recipes/layers/<platform>/core.yml` and `workstation.yml` |
+| Shared packages, services, policy, desktop and driver defaults | [Layer map](../../recipes/layers/README.md) and matching `files/` trees |
 | Native build split and publishing gates | `.github/workflows/build.yml`, `build-architecture.yml`, `scripts/publish-image-index.py` |
 
 [Runtime contracts](runtime-contracts.md) define layer ownership and safeguards.
 [Workstation layering](workstation-layering.md) records desktop/distro exceptions.
-Keep one owner for shared packages and payloads; platform layers should carry
-actual drift. Ceph's common payload (`features/ceph.yml`) applies to all images;
-its host package transaction (`features/ceph-host.yml`) applies once per server.
+The [recipe walkthrough](../../recipes/README.md) shows how to trace a build.
+The platform core loads `shared/core-base.yml`, Alma repository setup on Alma
+images, then `shared/core.yml` and the platform packages. Every image gets
+Ceph module-load settings from `shared/core.yml`. Only servers load
+`shared/server.yml` for the kernel and LVM packages.
 
 ## Manifest and naming
 

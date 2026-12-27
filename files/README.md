@@ -7,7 +7,7 @@ Keep this tree boring. It should contain image payloads only: branding, runtime 
 Top-level payload groups:
 
 - `base/`: shared runtime files, image matrix, branding, ROCm/Vulkan host config, and common OS metadata
-- `ceph-host/`: Ceph host prerequisites copied by the Ceph feature layer
+- `ceph-host/` contains Ceph module-load settings copied by `shared/core.yml`
 - `cosmic/`: COSMIC workstation environment payloads
 - `dnf/`: repository and DNF configuration payloads
 - `flatpak/`: workstation Flatpak policy, remotes, portal integration, and cleanup helpers

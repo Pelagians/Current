@@ -24,12 +24,20 @@ LEGACY = ROOT / 'files/flatpak/base/usr/share/current/workstation/legacy-desktop
 
 
 def defaults(desktop):
-    layers = ['base', desktop]
+    layers = ['shared/flatpak-base', f"shared/workstation-{desktop.removesuffix('-legacy')}"]
     if desktop == 'gnome-legacy':
-        layers.append('gnome')
-    return sorted(line.strip()[2:] for layer in layers
-                  for line in (ROOT / f'recipes/layers/shared/flatpak-{layer}.yml').read_text().splitlines()
-                  if line.startswith('          - '))
+        layers.append('alma9/gnome')
+    apps = []
+    for layer in layers:
+        # Each layer contributes one org-system install list alongside other modules.
+        source = (ROOT / f'recipes/layers/{layer}.yml').read_text()
+        _, body = source.split('\n  - type: default-flatpaks\n')
+        module = body.partition('\n  - ')[0]
+        managed, = (config for config in module.split('\n      - scope: ')
+                    if config.startswith('system\n') and '\n          name: org-system\n' in config)
+        apps.extend(line.strip()[2:] for line in managed.split('        install:\n')[1].splitlines()
+                    if line.startswith('          - '))
+    return sorted(apps)
 
 MOCK = r'''#!/usr/bin/python3
 import json, os, signal, sys, time

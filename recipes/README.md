@@ -1,52 +1,33 @@
-# recipes/
+# Image recipes
 
-This tree defines the buildable images and the reusable layers they compose.
+Each public image has one buildable BlueBuild recipe. Both CPU architectures
+share it where supported. The [image matrix](../files/base/runtime/usr/share/current/image-matrix.tsv)
+maps each image and CPU to its recipe.
 
-## Image tree
+These commands list Fedora KDE recipes and show the standard image in build order.
+Run them from the repository root.
 
-```text
-recipes/images/
-  workstation/
-    gnome/
-      alma9/
-      alma10/
-      fedora/
-    cosmic/
-      alma9/
-      alma10/
-      fedora/
-    kde/
-      alma9/
-      alma10/
-      fedora/
-  server/
-    alma9/
-    alma10/
-    fedora/
+```bash
+python3 scripts/render-image-matrix.py recipes --platform fedora --environment kde
+bluebuild generate --display-full-recipe recipes/images/workstation/kde/fedora/core.yml
 ```
 
-CI selects architecture first, then server/workstation role. Both architectures
-use the same recipes under `images/server/` and `images/workstation/`, with
-explicit platform declarations and architecture-specific package transactions.
-See [ARM candidate status](../docs/maintainers/arm-image-lanes.md).
+## Reading a recipe
 
-- `workstation` is the flagship desktop role.
-- `server` is the headless admin/operator role.
-- GNOME, COSMIC and KDE Plasma are workstation environments under the workstation role.
+Start with `images/server/<platform>/server*.yml` or
+`images/workstation/<desktop>/<platform>/core*.yml`. The optional filename
+suffix selects a driver. Read the `from-file` entries in order.
 
-Supported published tags are short and come from the shipped image matrix rather than from the internal filenames.
+[Fedora KDE](images/workstation/kde/fedora/core.yml) selects four layers.
 
-## How images relate
+1. [Fedora core](layers/fedora/core.yml) installs the base system, shared tools, Fedora packages and, on x86_64, ROCm.
+2. [Fedora workstation](layers/fedora/workstation.yml) adds Flatpak, workstation defaults and Fedora workstation packages.
+3. [Plasma 6](layers/shared/workstation-kde-modern.yml) selects the compositor, printer tools, wallet and terminal.
+4. [KDE](layers/shared/workstation-kde.yml) installs the desktop, portal and managed apps, then checks the session.
 
-- Every recipe builds from an explicit distro core plus the shared admin/operator overlay carried through `shared/core.yml`.
-- Workstation recipes build from an explicit distro core plus the shared workstation and environment layers.
-- Fedora has both workstation and server recipes.
-- The machine-readable support contract lives in `files/base/runtime/usr/share/current/image-matrix.tsv`.
-- Retired product lines stay deleted; if the product model changes, update the manifest first and then add recipes intentionally.
+The recipe finishes with initramfs and signing. Server recipes use
+[server packages](layers/shared/server.yml) and omit the workstation and desktop layers.
 
-## Reading order
-
-1. open the target image under `recipes/images/**`
-2. follow each `from-file:` in order
-3. use `recipes/layers/README.md` to understand what each layer is allowed to own
-4. use `files/README.md` when a `files` module pulls payload trees
+See the [layer map](layers/README.md) for where to make a change,
+[image payloads](../files/README.md) for installed files, and
+[architecture notes](../docs/maintainers/arm-image-lanes.md) for CPU exceptions.

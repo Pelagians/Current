@@ -1,8 +1,10 @@
 ---
 modules:
-  # util-linux/flock comes from shared/core-base.yml.
-  # Shared Flatpak base for desktop-capable workstation images.
-  - from-file: layers/shared/flatpak-cleanup.yml
+  # System Flatpak maintenance uses flock from shared/core-base.yml.
+  - type: files
+    files:
+      - source: flatpak/cleanup
+        destination: /
 
   - type: dnf
     install:

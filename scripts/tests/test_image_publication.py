@@ -225,17 +225,21 @@ class Publication(unittest.TestCase):
 
     def test_package_transactions_run_only_on_the_intended_cpu(self):
         import subprocess
-        layers = ['alma9/arm-core', 'alma9/arm-cosmic', 'alma10/arm-gnome',
-                  'alma10/arm-cosmic', 'alma10/rocm', 'fedora/rocm']
-        for layer in layers:
+        rocm = ['alma10/core', 'fedora/core']
+        arm = ['alma9/arm-core', 'alma9/arm-cosmic', 'alma10/arm-gnome', 'alma10/arm-cosmic']
+        for layer in arm + rocm:
+            source = (ROOT / 'recipes/layers' / (layer + '.yml')).read_text()
+            # These layers each contain a single architecture-guarded RUN.
+            _, snippet = source.split('RUN ')
+            snippet = snippet.partition('\n  - ')[0]
+            if snippet.startswith('--mount='):
+                snippet = snippet.split(' ', 1)[1]
             for arch in ('x86_64', 'aarch64', 'riscv64'):
                 with self.subTest(layer=layer, arch=arch), tempfile.TemporaryDirectory() as directory:
                     tmp = Path(directory)
                     os_release = tmp / 'os-release'
                     os_release.write_text('ID=almalinux\nVERSION_ID=' + ('9' if layer.startswith('alma9') else '10') + '\n')
-                    command = (ROOT / ('recipes/layers/' + layer + '.yml')).read_text().split('RUN ', 1)[1]
-                    if command.startswith('--mount='): command = command.split(' ', 1)[1]
-                    command = ' '.join(command.splitlines()).replace('/etc/os-release', str(os_release))
+                    command = ' '.join(snippet.splitlines()).replace('/etc/os-release', str(os_release))
                     for name, body in {'uname': 'printf "%s\\n" "$TEST_ARCH"',
                                        'dnf': 'printf "%s\\n" "$*" >> "$TEST_CALLS"',
                                        'rpm': ':', 'cp': ':'}.items():
@@ -243,11 +247,15 @@ class Publication(unittest.TestCase):
                     env = dict(os.environ, PATH=str(tmp) + ':' + os.environ['PATH'], TEST_ARCH=arch, TEST_CALLS=str(tmp / 'calls'))
                     result = subprocess.run(['bash', '-euc', command], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode == 0, arch != 'riscv64', result.stderr)
-                    intended = 'x86_64' if layer.endswith('/rocm') else 'aarch64'
+                    intended = 'x86_64' if layer in rocm else 'aarch64'
                     self.assertEqual((tmp / 'calls').exists(), arch == intended)
-                    if arch == intended and layer.endswith('/rocm'):
+                    if arch == intended and layer in rocm:
                         args = (tmp / 'calls').read_text().split()
                         self.assertLess(args.index('install'), args.index('--skip-broken'))
+                        if layer == 'fedora/core':
+                            self.assertCountEqual(args[args.index('--skip-broken') + 1:], [
+                                'clinfo', 'rocminfo', 'rocm-hip-devel', 'rocm-opencl-devel', 'rocm-smi',
+                            ])
 
     def test_workflow_native_override_and_publication_gate(self):
         native = (ROOT / '.github/workflows/build-architecture.yml').read_text()

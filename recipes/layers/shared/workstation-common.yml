@@ -1,21 +1,196 @@
 modules:
-  # Shared workstation orchestrator used by every workstation image.
-  #
-  # Keep this file small. Put package groups and policy in explicit sublayers so
-  # workstation opinions remain visible instead of accumulating in one file.
-  #
-  # Expected order:
-  # - shared Flatpak base is included by the image recipe before this layer
-  # - distro-specific workstation drift comes after this layer
-  # - desktop-specific layers supply the session later in the image recipe
-  - from-file: layers/shared/workstation-substrate.yml
-  - from-file: layers/shared/workstation-media.yml
+  # Hardware, networking and desktop packages shared by every workstation.
+  - type: dnf
+    remove:
+      packages:
+        - vim-minimal
+    install:
+      install-weak-deps: false
+      packages:
+        - 7zip
+        - ModemManager
+        - NetworkManager-adsl
+        - NetworkManager-bluetooth
+        - NetworkManager-openconnect
+        - NetworkManager-openvpn
+        - NetworkManager-wifi
+        - NetworkManager-wwan
+        - acl
+        - alsa-sof-firmware
+        - alsa-ucm
+        - alsa-utils
+        - attr
+        - bash-completion
+        - bluez
+        - bolt
+        - colord
+        - cpio
+        - crontabs
+        - cups
+        - cups-filters
+        - cups-pk-helper
+        - cyrus-sasl-plain
+        - dejavu-sans-fonts
+        - dejavu-sans-mono-fonts
+        - dejavu-serif-fonts
+        - dnsmasq
+        - dos2unix
+        - fwupd
+        - fuse3
+        - fuse-libs
+        - ghostscript
+        - git
+        - glibc-all-langpacks
+        - google-noto-sans-arabic-fonts
+        - google-noto-sans-devanagari-fonts
+        - google-noto-sans-hebrew-fonts
+        - gstreamer1-plugins-bad-free
+        - gstreamer1-plugins-bad-free-libs
+        - gstreamer1-plugins-base
+        - gstreamer1-plugins-good
+        - gutenprint
+        - gutenprint-cups
+        - gvfs
+        - gvfs-fuse
+        - gvfs-goa
+        - gvfs-gphoto2
+        - gvfs-mtp
+        - gvfs-smb
+        - gzip
+        - hplip
+        - hunspell
+        - ibus-anthy
+        - ibus-gtk3
+        - ibus-hangul
+        - ibus-libpinyin
+        - ibus-libzhuyin
+        - ibus-m17n
+        - ibus-typing-booster
+        - iw
+        - libcamera
+        - libcamera-gstreamer
+        - libcamera-tools
+        - libsane-hpaio
+        - logrotate
+        - orca
+        - pavucontrol
+        - pciutils
+        - pipewire
+        - pipewire-alsa
+        - pipewire-jack-audio-connection-kit
+        - pipewire-pulseaudio
+        - pipewire-utils
+        - plymouth
+        - plymouth-system-theme
+        - polkit
+        - ppp
+        - rfkill
+        - sane-airscan
+        - sane-backends-drivers-scanners
+        - setroubleshoot
+        - simple-scan
+        - switcheroo-control
+        - system-config-printer-udev
+        - systemd-container
+        - usbutils
+        - vim-enhanced
+        - wireplumber
+        - wl-clipboard
+        - wpa_supplicant
+        - xdg-user-dirs
+        - xz
 
+  # Intel microcode and thermal management belong only on x86 workstations.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN case "$(uname -m)" in
+        x86_64) dnf -y --setopt=install_weak_deps=False install microcode_ctl thermald ;;
+        aarch64) : ;;
+        *) echo "Unsupported workstation architecture" >&2; exit 1 ;;
+        esac
+
+  # Media runtime. Distro diagnostics and GPU backends stay in their respective layers.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - libva
+        - libvdpau
+        - mesa-dri-drivers
+
+  # Display-manager reconciliation and shared runtime settings.
   - type: files
     files:
       - source: workstation/shared
         destination: /
 
-  - from-file: layers/shared/workstation-admin-tools.yml
-  - from-file: layers/shared/workstation-policy.yml
-  - from-file: layers/shared/workstation-user-tools.yml
+  # Shared workstation diagnostics, admin tools, and developer utilities.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - blktrace
+        - bpftool
+        - cifs-utils
+        - cryptsetup
+        - dracut-network
+        - firewalld
+        - flatseal
+        - kernel-tools
+        - lsof
+        - mdadm
+        - mtr
+        - nfs-utils
+        - nvme-cli
+        - nvmetcli
+        - parted
+        - quota
+        - rasdaemon
+        - rdma-core
+        - rsyslog
+        - smartmontools
+        - sos
+        - strace
+        - tcpdump
+        - time
+        - traceroute
+        - tuned
+        - vulkan-validation-layers
+        - ntfs-3g
+        - btrfs-progs
+        - exfatprogs
+
+  # Graphical login and suspend policy.
+  - type: containerfile
+    snippets:
+      - RUN systemctl set-default graphical.target
+
+  # Workstation images reconcile the active desktop environment's display
+  # manager on every boot so bootc/rpm-ostree rebases do not leave stale
+  # `display-manager.service` state behind in `/etc`.
+  - type: systemd
+    system:
+      enabled:
+        - current-workstation-dm-apply.service
+
+  # Prefer the modern suspend mode on supported workstation hardware.
+  - type: kargs
+    kargs:
+      - mem_sleep_default=s2idle
+
+  # User tools. Install the /opt compatibility rule before Brave Origin.
+  - type: brew
+    nofile-limits: true
+    brew-analytics: false
+
+  - type: files
+    files:
+      - source: workstation/user-tools
+        destination: /
+
+  - type: containerfile
+    snippets:
+      - RUN curl -fsSL https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo -o /etc/yum.repos.d/brave-browser.repo
+      - RUN dnf install -y brave-origin
+      - RUN dnf clean all && rm -rf /var/cache/dnf /var/tmp/* /tmp/*

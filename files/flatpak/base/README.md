@@ -10,4 +10,4 @@ It owns:
 - the image-provided session hook that imports graphical environment into D-Bus and `systemd --user`
 - the Flatpak polkit rules used by the managed system-vs-user model
 
-Cleanup and repair helpers live under `files/flatpak/cleanup/` and are included by `recipes/layers/shared/flatpak-cleanup.yml`.
+`recipes/layers/shared/flatpak-base.yml` installs these files and the system maintenance helper from `files/flatpak/cleanup/`.

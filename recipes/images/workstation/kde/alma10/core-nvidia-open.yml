@@ -7,17 +7,11 @@ platforms:
   - linux/amd64
   - linux/arm64
 modules:
-  - from-file: layers/shared/core-base.yml
-  - from-file: layers/alma/core.yml
-  - from-file: layers/shared/core.yml
   - from-file: layers/alma10/core.yml
-  - from-file: layers/alma10/rocm.yml
-  - from-file: layers/shared/nvidia-open.yml
-  - from-file: layers/shared/flatpak-base.yml
-  - from-file: layers/shared/workstation-common.yml
+  - from-file: layers/alma/nvidia-open.yml
   - from-file: layers/alma10/workstation.yml
   - from-file: layers/shared/workstation-kde-modern.yml
   - from-file: layers/shared/workstation-kde.yml
-  - from-file: layers/shared/nvidia-workstation.yml
+  - from-file: layers/alma/nvidia-workstation.yml
   - type: initramfs
   - type: signing

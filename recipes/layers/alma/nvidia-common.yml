@@ -1,5 +1,7 @@
 modules:
-  # CUDA repo bootstrap belongs only to the NVIDIA image lanes.
+  - from-file: layers/shared/nvidia-base.yml
+
+  # NVIDIA names the RHEL ARM repository sbsa.
   - type: containerfile
     snippets:
       - >-
@@ -15,3 +17,8 @@ modules:
         if dnf config-manager --help 2>&1 | grep -q -- '--set-disabled'; then
         dnf config-manager --set-disabled "${repo_id}";
         else dnf config-manager setopt "${repo_id}.enabled=0"; fi
+
+  - type: dnf
+    install:
+      packages:
+        - almalinux-release-nvidia-driver

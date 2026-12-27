@@ -1,5 +1,6 @@
 modules:
-  # Fedora distro delta layered after shared/core.yml.
+  - from-file: layers/shared/core-base.yml
+  - from-file: layers/shared/core.yml
 
   - type: dnf
     install:
@@ -15,3 +16,12 @@ modules:
       packages:
         - opentofu
         - helm
+
+  # Resolve ROCm first so NVIDIA can use the same OpenCL loader. If NVIDIA
+  # pulls in ocl-icd first, --skip-broken can omit rocm-opencl-devel.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eux;
+        case "$(uname -m)" in x86_64) ;; aarch64) exit 0 ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
+        dnf -y --setopt=install_weak_deps=False install --skip-broken clinfo rocminfo rocm-hip-devel rocm-opencl-devel rocm-smi

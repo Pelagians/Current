@@ -162,8 +162,8 @@ fi
                 self.run_picker('aarch64', selected_image=f'fedora-{environment}-nvidia-580')
 
     def test_cuda_repo_maps_native_arm_to_sbsa(self):
-        layer = (ROOT / 'recipes/layers/shared/nvidia-cuda.yml').read_text()
-        snippet = layer.split('RUN ', 1)[1]
+        layer = (ROOT / 'recipes/layers/alma/nvidia-common.yml').read_text()
+        snippet = layer.split('RUN ', 1)[1].split('\n  - type:', 1)[0]
         for arch in ('x86_64', 'aarch64', 'riscv64'):
             for major in ('9', '10'):
                 with self.subTest(arch=arch, major=major), tempfile.TemporaryDirectory() as directory:

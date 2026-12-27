@@ -1,5 +1,6 @@
 ---
 modules:
+  # Display controls and Wayland kernel arguments for Alma workstations.
   - type: dnf
     install:
       packages:

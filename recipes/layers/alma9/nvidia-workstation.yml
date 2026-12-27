@@ -1,4 +1,6 @@
 modules:
+  - from-file: layers/alma/nvidia-workstation.yml
+
   # Workstation-only VAAPI backend for the Alma 9 NVIDIA lanes.
   #
   # EPEL's libva-nvidia-driver supplies nvidia_drv_video.so. Do not set
