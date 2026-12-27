@@ -227,6 +227,15 @@ class UnifiedISO(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 vm.bootc_document(output)
 
+    def test_breeze_ocr_requires_a_unique_visible_entry(self):
+        def screen(tops, end=747):
+            return SimpleNamespace(size=(1280, 800), getpixel=lambda p: 255
+                                   if any(y <= p[1] < y + 28 and 498 <= p[0] < end for y in tops) else 0)
+        self.assertEqual(vm.sddm_ocr_regions(screen([462])), [(498, 392, 747, 448), (502, 464, 745, 488)])
+        self.assertFalse(vm.sddm_ocr_regions(screen([])))
+        self.assertFalse(vm.sddm_ocr_regions(screen([462, 570])))
+        self.assertFalse(vm.sddm_ocr_regions(screen([462], 1280)))
+
     def test_greeter_wake_only_moves_the_tablet(self):
         qmp = vm.QMP.__new__(vm.QMP)
         qmp.call = Mock()

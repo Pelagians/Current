@@ -297,6 +297,83 @@ def graphical_result(output):
     return None if results[0] == 'pending' else int(results[0])
 
 
+def sddm_ocr_regions(gray):
+    # A single white input spans the middle of the display. Avoid borders,
+    # rounded corners and the submit button when reading its placeholder.
+    width, height = gray.size
+    x = width // 2
+    bright = [y for y in range(height // 3, height * 4 // 5) if gray.getpixel((x, y)) >= 240]
+    boxes = []
+    for top in bright:
+        if gray.getpixel((x, top - 1)) >= 240:
+            continue
+        bottom = top + 1
+        while bottom < height and gray.getpixel((x, bottom)) >= 240:
+            bottom += 1
+        size = bottom - top
+        if not 18 <= size <= 58 or top < 3 * size:
+            continue
+        # Read a blank line just inside the top edge, above the characters.
+        left = right = x
+        while left and gray.getpixel((left - 1, top + 2)) >= 240:
+            left -= 1
+        while right < width and gray.getpixel((right, top + 2)) >= 240:
+            right += 1
+        if 5 * size <= right - left <= 15 * size and 0 < left < right < width:
+            boxes.append([(left, top - 5 * size // 2, right, top - size // 2),
+                          (left + 4, top + 2, right - 2, bottom - 2)])
+    return boxes[0] if len(boxes) == 1 else []
+
+
+def control_ocr(evidence, name, kde=False):
+    # Both readings come from the same unchanged QMP screenshot.
+    from PIL import Image, ImageOps
+    path = evidence / (name + '.png')
+    def read(image, psm):
+        return subprocess.check_output(['tesseract', str(image), 'stdout', '--psm', str(psm), 'tsv'], text=True, stderr=subprocess.DEVNULL, timeout=30, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+    rows = [line.split('\t') for line in read(path, 11).splitlines()]
+    image = Image.open(path).convert('RGB')
+    if kde:
+        # Locate the light Breeze entry on this frame. Inspect the user label
+        # immediately above it as well. Geometry alone never authorizes input.
+        regions = [(box, 7) for box in sddm_ocr_regions(image.convert('L'))]
+    else:
+        pixels = image.load()
+        regions = [(box, 7) for box in accent_footer_regions(
+            image.width, image.height, lambda x, y: pixels[x, y])]
+        # A focused caret and lock icon can reduce the placeholder's raw
+        # confidence. Re-read its observed bounds at higher resolution
+        # rather than weakening the field or exact-request checks. Preserve
+        # the derived frame alongside the original for independent review.
+        raw = '\n'.join('\t'.join(row) for row in rows) + '\n'
+        field_box = timezone_field_ocr_region(raw, image.width, image.height)
+        if field_box:
+            regions.append((field_box, 7))
+    for index, (box, psm) in enumerate(regions):
+        crop = image.crop(box).convert('L')
+        crop = crop.resize((crop.width * 3, crop.height * 3))
+        if kde:
+            crop = ImageOps.autocontrast(ImageOps.invert(crop) if index == 0 else crop)
+        derived = evidence / (name + '-ocr-button-' + str(index) + '.png')
+        crop.save(derived)
+        for line in read(derived, psm).splitlines()[1:]:
+            fields = line.split('\t')
+            if len(fields) != 12 or fields[0] != '5':
+                continue
+            x, y, w, h = map(int, fields[6:10])
+            fields[6:10] = map(str, (box[0] + x // 3, box[1] + y // 3, (w + 2) // 3, (h + 2) // 3))
+            duplicate = next((row for row in rows if len(row) == 12 and row[0] == '5'
+                              and row[11].lower() == fields[11].lower()
+                              and abs(int(row[6]) - int(fields[6])) <= 8
+                              and abs(int(row[7]) - int(fields[7])) <= 8), None)
+            if duplicate is None:
+                rows.append(fields)
+            elif float(fields[10]) > float(duplicate[10]):
+                duplicate[:] = fields
+    text = '\n'.join('\t'.join(row) for row in rows) + '\n'
+    (evidence / (name + '.tsv')).write_text(text)
+    return text
+
 def sddm_password_field(tsv, width, height):
     """Use a single visible Breeze password placeholder below the VM account."""
     user = visible_control(tsv, width, height, labels=('currenttest',), minimum_y=0)
@@ -895,50 +972,6 @@ def run(args):
             resolver = command("rpm -q avahi avahi-tools nss-mdns NetworkManager systemd-resolved; grep -E '^(hosts|passwd|group):' /etc/nsswitch.conf; ls -l /etc/resolv.conf; readlink -f /etc/resolv.conf; cat /etc/resolv.conf; nmcli general status; nmcli -g IP4.DNS,IP6.DNS device show; systemctl is-enabled NetworkManager-wait-online.service; systemctl show avahi-daemon.service NetworkManager.service NetworkManager-wait-online.service network-online.target -p After -p Wants -p ActiveEnterTimestampMonotonic -p ExecMainStartTimestampMonotonic; sudo journalctl -b -u avahi-daemon.service -u NetworkManager.service -u NetworkManager-wait-online.service --no-pager -n 500; true")
             (evidence / (stage + '-resolver-diagnostics.log')).write_text(resolver)
 
-        def control_ocr(name):
-            # Full-frame OCR reads white prompt titles. Cropped control interiors
-            # keep rounded cyan borders from hiding their small black labels.
-            # Both readings come from the same unchanged QMP screenshot.
-            from PIL import Image
-            path = evidence / (name + '.png')
-            def read(image, psm):
-                return subprocess.check_output(['tesseract', str(image), 'stdout', '--psm', str(psm), 'tsv'], text=True, stderr=subprocess.DEVNULL, timeout=30, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
-            rows = [line.split('\t') for line in read(path, 11).splitlines()]
-            image = Image.open(path).convert('RGB')
-            pixels = image.load()
-            regions = [(box, 7) for box in accent_footer_regions(
-                image.width, image.height, lambda x, y: pixels[x, y])]
-            # A focused caret and lock icon can reduce the placeholder's raw
-            # confidence. Re-read its observed bounds at higher resolution
-            # rather than weakening the field or exact-request checks. Preserve
-            # the derived frame alongside the original for independent review.
-            raw = '\n'.join('\t'.join(row) for row in rows) + '\n'
-            field_box = timezone_field_ocr_region(raw, image.width, image.height)
-            if field_box:
-                regions.append((field_box, 7))
-            for index, (box, psm) in enumerate(regions):
-                crop = image.crop(box).convert('L')
-                crop = crop.resize((crop.width * 3, crop.height * 3))
-                derived = evidence / (name + '-ocr-button-' + str(index) + '.png')
-                crop.save(derived)
-                for line in read(derived, psm).splitlines()[1:]:
-                    fields = line.split('\t')
-                    if len(fields) != 12 or fields[0] != '5':
-                        continue
-                    x, y, w, h = map(int, fields[6:10])
-                    fields[6:10] = map(str, (box[0] + x // 3, box[1] + y // 3, (w + 2) // 3, (h + 2) // 3))
-                    duplicate = next((row for row in rows if len(row) == 12 and row[0] == '5'
-                                      and row[11].lower() == fields[11].lower()
-                                      and abs(int(row[6]) - int(fields[6])) <= 8
-                                      and abs(int(row[7]) - int(fields[7])) <= 8), None)
-                    if duplicate is None:
-                        rows.append(fields)
-                    elif float(fields[10]) > float(duplicate[10]):
-                        duplicate[:] = fields
-            text = '\n'.join('\t'.join(row) for row in rows) + '\n'
-            (evidence / (name + '.tsv')).write_text(text)
-            return text
-
         def cosmic_onboarding(stage):
             nonlocal graphical_password_pending
             # Exercise the actual first-run UI, including its own completion
@@ -962,7 +995,7 @@ def run(args):
                     return
                 name = stage + '-first-run-' + str(attempt)
                 vm.screenshot(name)
-                tsv = control_ocr(name)
+                tsv = control_ocr(evidence, name)
                 width, height = Image.open(evidence / (name + '.png')).size
                 if welcome_layout_review(tsv):
                     entry.setdefault('layout_reviews', []).append(name + '.png')
@@ -1059,7 +1092,7 @@ def run(args):
                     break
                 name = stage + '-portal-consent-' + str(attempt)
                 vm.screenshot(name)
-                tsv = control_ocr(name)
+                tsv = control_ocr(evidence, name)
                 from PIL import Image
                 width, height = Image.open(evidence / (name + '.png')).size
                 button = visible_control(tsv, width, height, labels=('allow',), required_phrase=('Allow Apps to Take Screenshots', 'Allow Applications to Take Screenshots'))
@@ -1111,10 +1144,12 @@ def run(args):
                     time.sleep(2)
                 vm.screenshot(stage + '-greeter')
                 path = evidence / (stage + '-greeter.png')
-                options = ['--psm', '11'] if desktop == 'kde' else []
-                screen = subprocess.check_output(['tesseract', str(path), 'stdout', *options, 'tsv'],
-                                                 text=True, stderr=subprocess.DEVNULL, timeout=30,
-                                                 env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+                if desktop == 'kde':
+                    screen = control_ocr(evidence, stage + '-greeter', kde=True)
+                else:
+                    screen = subprocess.check_output(['tesseract', str(path), 'stdout', 'tsv'],
+                                                     text=True, stderr=subprocess.DEVNULL, timeout=30,
+                                                     env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
                 (evidence / (stage + '-greeter-ocr.log')).write_text(screen)
                 if desktop == 'kde':
                     # Breeze exposes the account and password box together. Do
