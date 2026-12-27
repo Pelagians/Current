@@ -378,6 +378,13 @@ def staged_rebase(output, image, revision):
     return receipt
 
 
+def current_grub_menu(text):
+    # In narrow OVMF modes OCR can miss the clipped menu entry entirely.
+    # The countdown, unlike "Booting ... Install Current", is interactive.
+    return bool(re.search(r'\bGRUB\s+version\b', text, re.I)
+                and re.search(r'\b(?:Install\s+Curr|highlighted entry will be executed)', text, re.I))
+
+
 def console_password(serial):
     # A late getty restart can discard the first username at boot. Retry only
     # after a fresh login prompt, before sending any password.
@@ -880,7 +887,7 @@ def run(args):
                 # do not mistake one slow screenshot for a firmware failure.
                 continue
             (evidence / 'grub-text.log').write_text(screen)
-            if 'install current' in screen.lower():
+            if current_grub_menu(screen):
                 break
             time.sleep(2)
         else:
@@ -889,7 +896,7 @@ def run(args):
         # This ISO's GRUB already exposes the firmware serial console. Do not
         # mix queued emulated keystrokes with serial commands or consume a stale
         # prompt while an earlier command is still being entered.
-        vm.serial.expect('grub>', timeout=30)
+        vm.serial.expect('grub>', timeout=60)
         vm.screenshot('grub-command-line')
         def grub(command, timeout=60):
             vm.serial.send(command + '\r')

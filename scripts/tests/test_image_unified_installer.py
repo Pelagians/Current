@@ -26,6 +26,13 @@ policy_spec.loader.exec_module(policy)
 
 
 class UnifiedISO(unittest.TestCase):
+    def test_grub_menu_includes_narrow_ovmf_but_excludes_boot_progress(self):
+        self.assertTrue(vm.current_grub_menu('GRUB version 2.12\n *Install Current (experimental)'))
+        self.assertTrue(vm.current_grub_menu('GRUB version 2.12\n *Install Curr>'))
+        self.assertTrue(vm.current_grub_menu('GRUB version 2.12\nThe\n\nhighlighted entry will be executed automatically in 24s.'))
+        self.assertFalse(vm.current_grub_menu('Boot ing\n “Install Current (exper inental)”'))
+        self.assertFalse(vm.current_grub_menu('GRUB version 2.12\nOther boot menu'))
+
     def test_welcome_layout_distinguishes_actual_repaired_and_clipped_vm_frames(self):
         fixtures = ROOT / 'scripts/tests/fixtures/cosmic-welcome'
         self.assertTrue(vm.welcome_layout_review((fixtures / 'repaired-alma9.tsv').read_text()))
