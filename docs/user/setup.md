@@ -15,13 +15,30 @@ Fedora 45. Already installed older deployments can still report a missing
 `sudo bootupctl status`. Use a compatible Fedora deployment to service the
 original Fedora loader. Leave the saved bootloader state intact.
 
+**Keep Secure Boot enabled if your machine uses it.** The current unified
+bootstrap uses Fedora's shim. With Secure Boot on, choose Fedora or automatic
+selection. A signed AlmaLinux container can pass verification and still have
+its kernel rejected by that shim. Current limits setup and rebase to the
+managed EFI vendor whenever Secure Boot is enabled or cannot be read. It
+stops if it cannot identify the owner. Check `sudo current setup plan`,
+`sudo bootupctl status` and `sudo efibootmgr -v` before proceeding. A different
+active loader, custom keys or a shared EFI partition needs separate review.
+
+Earlier API 2 builds lack this check. If GRUB reports `bad shim signature`,
+select the previous known-good Fedora deployment in the boot menu.
+Check `sudo bootc status` and `sudo current setup status`. A one-time menu
+choice does not repair the default entry. Confirm the next boot target
+before rebooting. Keep the working deployment and EFI files intact. Do not
+retry a rejected kernel or disable verification. See the
+[recovery evidence](../maintainers/unified-installer.md#secure-boot-and-arm64-uefi).
+
 Keep the default XFS layout. Current disables
 parent pointers and atomic extent exchange so AlmaLinux 9 can mount the
 filesystem and inspect it with its repair tools. Older draft ISOs with those
 features enabled are unsuitable for AlmaLinux 9. Separate home partitions,
 encryption and corruption recovery still need testing.
 
-See the [current qualification record](../maintainers/unified-installer.md#fedora-45-efi-state-and-alma-10-welcome-retest)
+See the [current qualification record](../maintainers/unified-installer.md#secure-boot-and-arm64-uefi)
 for the tested ISO and image revisions. Previous server and workstation VM
 results apply to their recorded images. They do not establish that a newer
 Fedora or AlmaLinux build can boot or roll back on your machine.
@@ -99,7 +116,7 @@ sudo current setup --channel br-codex_unified-installer
 
 This requires successful candidate builds and publication. Pre-feature `latest`
 images are rejected. All transitions currently remain experimental, including
-Fedora-to-Alma rebases and generic ARM64 UEFI. Successful builds do not establish
+Fedora-to-Alma rebases with Secure Boot off and generic ARM64 UEFI. Successful builds do not establish
 boot or GPU compatibility. Keep installation tests on disposable disks/VMs.
 
 Preview selection without writing state or contacting a registry:

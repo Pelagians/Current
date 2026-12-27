@@ -3,6 +3,19 @@
 This is a release gate for the shared display-manager reconciler. Unit tests do
 not qualify a bootc image or a successful graphical login.
 
+## Secure Boot on Fedora 45
+
+The [enrolled x86_64 KVM run](https://github.com/Pelagians/Current/actions/runs/52165757700)
+used the [new ISO and signed images](unified-installer.md#secure-boot-and-arm64-uefi).
+It passed four password logins using virtual graphics. GNOME started on
+the selected source, KDE Plasma after rebase and again on ordinary reboot,
+then GNOME after exact source rollback. Signed bootstrap recovery and final
+archive checks passed. The original shim remained active on Boot0007 as
+GRUB changed from `1:2.12-67.fc44` to `1:2.12-84.fc45`. Firmware reported
+Secure Boot and kernel integrity lockdown on all seven boots including
+Anaconda. Cross-vendor kernels are blocked on this firmware profile.
+This result does not cover COSMIC, ARM desktops or physical graphics.
+
 ## Alma 10 welcome and EFI retest
 
 Use the [ISO and native revisions](unified-installer.md#fedora-45-efi-state-and-alma-10-welcome-retest).

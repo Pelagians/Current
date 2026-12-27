@@ -1,5 +1,130 @@
 # Unified installer (draft qualification)
 
+## Secure Boot and ARM64 UEFI
+
+[Rebuilt media](https://github.com/Pelagians/Current/actions/runs/52157276030)
+used `234c704692b0f491db8b381e7d883a6f8142d2df`. The
+[previous attempt](https://github.com/Pelagians/Current/actions/runs/52157077202)
+could no longer pull the pinned Fedora 44 manifest. The bootstrap and
+installer runtime now use the same verified two-architecture Fedora 44
+index `sha256:d6a3a35f951dd507888bb4d52c3f131f585b42b0f9b493cdbfd65c9c64101cb8`.
+The bootstrap payloads passed independent Cosign verification.
+
+| ISO | SHA-256 of ISO |
+| --- | --- |
+| [x86_64](https://github.com/Pelagians/Current/actions/runs/52157276030/artifacts/17996071725) | `59b4d0b06b530335240ab41b0faea8cf9034bf504e2d308f204173c82025ec98` |
+| [aarch64](https://github.com/Pelagians/Current/actions/runs/52157276030/artifacts/17996265061) | `d1ed029f49b7064ac504eb4cfa9c229dd935ccf04b6e4d990c46ed2f7d0c2302` |
+
+[PR publication](https://github.com/Pelagians/Current/actions/runs/52157074855/job/161315592883)
+used `d42586280e129e0dd8a3f1b3b7dd6308e87fd22b`. Independent registry
+inspection matched all 32 shared indexes, 60 native children and 28 ARM
+aliases against the build receipts. Use the shared PR channel while it
+matches this revision. The immutable test references were resolved from
+`br-codex_unified-installer-run-52157074855-1-<arch>-<version>` using
+`amd64` or `arm64` and `45`, `10` or `9`. The VM receipts include the actual
+digests. Stable tags were untouched.
+
+### x86_64 OVMF results
+
+| Secure Boot | Scenario | Result |
+| --- | --- | --- |
+| On | XFS bootstrap, pause and reboot | [Passed](https://github.com/Pelagians/Current/actions/runs/52161556912) |
+| On | Fedora 45 server, rollback to bootstrap | [Passed](https://github.com/Pelagians/Current/actions/runs/52163096982) |
+| On | Fedora 45 GNOME to KDE, reboot, GNOME rollback, signed bootstrap recovery | [Passed](https://github.com/Pelagians/Current/actions/runs/52165757700) |
+| Off | Fedora 45 server to Alma 9, reboot, Fedora rollback, signed bootstrap recovery | [Passed](https://github.com/Pelagians/Current/actions/runs/52163098082) |
+| Off | Btrfs rejection before allocation | [Passed](https://github.com/Pelagians/Current/actions/runs/52159864927) |
+
+These KVM guests used the original graphical ISO, followed by an automated
+graphical install on a blank virtual disk. The four installed flows passed
+17 installed boots and 13 shutdowns, with boot entry `0007` retained.
+Booted destinations matched signed native digests. Every enrolled guest
+reported kernel integrity lockdown including Anaconda and rollback.
+The installed policy rejected both Alma targets on the bootstrap and
+after Fedora setup completion. Harness `bb96bd48` used the existing bootc
+parser after the [first probe](https://github.com/Pelagians/Current/actions/runs/52159864485)
+failed parsing status. Workstation harness `0e1d6693` also checked the
+graphical Anaconda log. The Btrfs control used `8267867d`.
+
+### ARM64 AAVMF results
+
+The [unaltered ARM ISO](https://github.com/Pelagians/Current/actions/runs/52165007077)
+displayed the Anaconda welcome screen at 960 seconds. The second boot
+reached graphical SummaryHub and post-install with Secure Boot on,
+SetupMode off and integrity lockdown on kernel `7.3.11-200.fc44.aarch64`.
+The storage log showed XFS `-nparent=0 -iexchange=0` on root and /boot.
+At the installer reset AAVMF selected Boot0001 (the installation CD) again
+despite `reboot --eject`. This failed the installed login check.
+
+Earlier four-vCPU TCG runs timed out with and without enrollment. The
+single Neoverse N1 profile captured Anaconda and disk writes. [One guest](https://github.com/Pelagians/Current/actions/runs/52165651741)
+was still deploying the payload after 90 minutes. The harness allows more
+time for emulation and [graphical startup](https://anaconda-installer.readthedocs.io/en/latest/user-guide/boot-options.html#inst-xtimeout).
+Only the automated boot gets the extra timeout. The ARM guest exits QEMU
+on installer reset, checks post-install and clean reboot evidence and
+starts again without the CD, preserving NVRAM, disk and PCI layout.
+
+### Why Current restricts the kernel vendor
+
+Fedora shim and GRUB rejected the staged Alma kernels with
+`bad shim signature` on enrolled x86_64 firmware. Signed OCI resolution,
+staging and OSTree finalization had succeeded. This occurred on
+[bootstrap to Alma 9](https://github.com/Pelagians/Current/actions/runs/52153862308),
+[Fedora 45 to Alma 9](https://github.com/Pelagians/Current/actions/runs/52153209344)
+and [Fedora 45 to Alma 10](https://github.com/Pelagians/Current/actions/runs/52153483627).
+The signed [Fedora server](https://github.com/Pelagians/Current/actions/runs/52153207844)
+and [GNOME to KDE](https://github.com/Pelagians/Current/actions/runs/52154036495)
+controls booted, including rollback. These tests used ISO `eb476d38`
+and shared images at `83dc597a`, before the new restriction.
+
+Two diagnostic reruns used harness `5717202c` to select the previous GRUB
+entry after the same rejection. Both runs correctly failed the transition.
+[Direct setup](https://github.com/Pelagians/Current/actions/runs/52156657581)
+recovered the exact bootstrap and recorded `recovery-required`.
+[Installed rebase](https://github.com/Pelagians/Current/actions/runs/52156657074)
+recovered the accepted Fedora 45 server digest and retained `complete`.
+Both preserved the user, network, enforcing SELinux, EFI entry and kernel
+lockdown. This proves a one-time manual boot only. Check the default entry
+before restarting. The current harness fails immediately on shim rejection.
+
+Since `d4258628`, the backend matches the target family to bootupd's
+installed shim/GRUB pair whenever the global EFI SecureBoot variable is
+enabled or unreadable. Unknown or ambiguous ownership blocks selection.
+Explicit requests, saved selections and privileged staging paths use the
+same rule. API 2 predates this guard. Test the installed command on both
+the bootstrap and destination. The VM check requires Fedora to be eligible,
+both Alma releases to be rejected for the correct reason and no pending
+change to the next boot. The managed vendor is a conservative filter.
+It cannot prove trust in any particular kernel, determine custom enrolled
+keys or resolve a different active loader on a multiboot system. A future
+cross-vendor solution needs an authenticated chain and recoverable EFI entry
+for both deployments. Do not replace the source loader or bypass validation.
+
+### Reproducing the firmware profiles
+
+Set `architecture` to `x86_64` or `aarch64` in the disposable VM workflow.
+Set `secure_boot=true` for pre-enrolled firmware. Use the default false for
+the control with a blank variable store. The runner must be native.
+[OVMF](https://packages.ubuntu.com/noble/all/ovmf/filelist) uses Q35 with
+SMM and protected pflash. [AAVMF](https://packages.ubuntu.com/noble-updates/all/qemu-efi-aarch64/filelist)
+uses the ARM virt machine with GICv3, PL011, USB input, a virtio SCSI CD
+and a separate virtio block disk. Both keep a private variable store across
+installed boots. ARM exercises guest enforcement without establishing
+[secure-world protection of variable storage](https://www.qemu.org/docs/master/devel/uefi-vars).
+
+Read `result.json` alongside each guest firmware log. The automated Anaconda
+kernel and each installed boot must report the requested architecture and
+SecureBoot flag. Enrolled runs also require SetupMode off, no shim opt-out
+and an active integrity or confidentiality lockdown. The final journal probe
+shares the recovery boot ID. Every other boot ID must be distinct. The
+active BootCurrent entry must point to the installed Fedora shim. Firmware
+filenames, a successful boot or an ISO checksum alone cannot establish this.
+
+Physical qualification still needs stock vendor firmware and key databases,
+dbx updates, key rotation and MOK/module tests, actual NVIDIA and hybrid
+graphics, power cycles, storage and network devices, suspend and resume.
+Test generic ARM64 board firmware, ACPI or device tree, storage, display
+and peripherals separately. Apple Silicon/Asahi remains unsupported.
+
 ## Fedora 45 EFI state and Alma 10 welcome retest
 
 [Both installer ISOs](https://github.com/Pelagians/Current/actions/runs/52063863303)
@@ -7,7 +132,7 @@ built from `eb476d381225c96b63e0a6b7da8e0bb409932fae`. The
 [x86_64 ISO](https://github.com/Pelagians/Current/actions/runs/52063863303/artifacts/17958032950)
 has SHA-256 `bdf684678f234ec407d82b9518d6909e60d647df894e338073f26b82c34c07a0`.
 The [ARM ISO](https://github.com/Pelagians/Current/actions/runs/52063863303/artifacts/17958068155)
-has build evidence only. Both bootstrap payloads passed independent Cosign
+was built in the same run. See the newer firmware tests above. Both bootstrap payloads passed independent Cosign
 verification. [Bootstrap resume](https://github.com/Pelagians/Current/actions/runs/52065629549)
 passed on XFS. [Anaconda refused Btrfs](https://github.com/Pelagians/Current/actions/runs/52065633655)
 with Begin Installation disabled and all 64 GiB of the guest disk unallocated.
@@ -53,7 +178,7 @@ The replacement uses pinned Alma bootc builders. The superseded run's
 outstanding jobs were canceled by the replacement build.
 
 These results cover standard images with Secure Boot off, automated Anaconda
-answers and virtual hardware. ARM boot, physical GPUs, Secure Boot on,
+answers and virtual hardware. For this earlier set of runs ARM boot, physical GPUs, Secure Boot on,
 manually partitioned disks and recovery from an already damaged ESP remain
 unqualified. Older media do not acquire the reader fix retroactively.
 
@@ -258,7 +383,7 @@ The harness boots the original ISO to graphical Anaconda. A second boot
 supplies disposable Kickstart answers. Manual storage entry and a fully
 interactive installation still need testing. The greeter logins
 use keyboard/pointer input and the installed display manager. Secure Boot is
-off. Retained COSMIC onboarding state is reported separately from first use.
+opt-in for this workflow. Retained COSMIC onboarding state is reported separately from first use.
 
 ### Firmware ownership across distribution changes
 
@@ -649,12 +774,12 @@ Alma 9's unsupported Fedora archives must pass the final bootstrap reader.
 | Fresh x86_64 bootstrap | Current ISO passed native labels, English locale, Avahi startup, authenticated setup resume and reboot |
 | Fedora / Alma 10 / Alma 9 cross-distro GNOME and COSMIC | Three strict GNOME flows passed at dc78334d; all three repaired COSMIC candidate flows passed at 09f7af10, with bounded rendering and complete-boot panic checks; all three normal 243ebb2b flows also passed with original-frame and complete-journal review |
 | Server and same-distro desktop switches | Two complete strict server rebases passed at dc78334d with the Fedora NSS correction; same-distro desktop switches not repeated |
-| Generic ARM64 UEFI | Current native ISO assembly passed; EFI/board/installer boot required |
+| Generic ARM64 UEFI | See [ARM64 VM results](#secure-boot-and-arm64-uefi). Physical board testing required |
 | NVIDIA R580/open, hybrid systems | Synthetic recommendations/build gates only; physical rendering/module tests required |
 | Apple Silicon/Asahi | Unsupported and rejected |
 
-These results cover fresh root-only XFS VM layouts with standard drivers and
-Secure Boot disabled. Reused homes, encrypted/separate-home layouts, custom IDs,
+The historical runs in this table used root-only XFS and standard drivers with
+Secure Boot disabled. See the [separate enrolled runs](#secure-boot-and-arm64-uefi). Reused homes, encrypted/separate-home layouts, custom IDs,
 application/Brew-package ABI behavior and physical hardware remain unqualified.
 The development host is ARM64 without KVM; native CI disposable disks were used.
 No host installation or host bootc mutation occurred.

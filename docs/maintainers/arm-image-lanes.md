@@ -1,8 +1,8 @@
 # ARM64 image candidates
 
-An experimental [unified ARM64 UEFI installer build path](unified-installer.md)
-now accompanies the image candidates. Its ISO/installed boot qualification is
-still pending; Apple Silicon/Asahi remains unsupported.
+See the [ARM64 installer VM results](unified-installer.md#arm64-aavmf-results)
+for graphical Anaconda, firmware profiles and qualification limits. The
+generic UEFI installer remains experimental. Apple Silicon/Asahi is unsupported.
 
 The architecture split happens before the server/workstation split in CI.
 `build.yml` calls `build-architecture.yml` once for x86_64 and once for aarch64.
@@ -26,7 +26,7 @@ server, GNOME, COSMIC and KDE recipes, reusing the existing role, desktop and bo
 
 Driver support requires package builds and hardware qualification. These are generic aarch64
 bootc/UEFI candidates; they do not provide an Apple Silicon/Asahi hardware port
-or a boot-qualified ARM installer ISO.
+or physical board qualification.
 
 ## Package differences
 
@@ -202,7 +202,7 @@ publication remained gated. The narrowly scoped signed noarch exception and its
 retirement criteria are documented in [Alma drift](alma-drift.md).
 
 Before release, install on a
-disposable generic ARM64 bootc machine, and perform fresh server/desktop boots.
+disposable physical ARM64 UEFI machine, and perform fresh server/desktop boots.
 Then perform the [persistent workstation rebase qualification](workstation-rebase-qualification.md)
 on each ARM desktop pair. Record architecture, image digests, bootloader/kernel,
 greeter appearance, successful login, session identity and retained preferences.
