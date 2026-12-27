@@ -52,6 +52,15 @@ class Architectures(unittest.TestCase):
                                  'gha', 'server-images'], capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_vm_builds_cover_only_native_standard_targets(self):
+        import json
+        for job in ('server-images', 'workstation-images'):
+            rendered = subprocess.check_output(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
+                                                'gha', '--architecture', 'x86_64', job, '--driver', 'standard'])
+            self.assertEqual({item['name'] for item in json.loads(rendered)},
+                             {row['image'] for row in matrix.load_rows()
+                              if row['architecture'] == 'x86_64' and row['driver'] == 'standard' and row['job'] == job})
+
     def test_rejects_unknown_architecture_and_unqualified_arm_driver(self):
         for changes in ({'architecture': 'riscv64'},
                         {'architecture': 'aarch64', 'platform': 'alma10', 'driver': 'nvidia-580'},

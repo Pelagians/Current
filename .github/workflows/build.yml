@@ -9,6 +9,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      installer_vm_only:
+        description: Build signed standard x86_64 destinations for disposable VMs without publishing shared indexes
+        type: boolean
+        default: false
       cosmic_repairs_only:
         description: Build isolated COSMIC repair candidates without publishing normal image tags
         type: boolean
@@ -19,7 +23,7 @@ on:
         default: ''
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.cosmic_repairs_only && 'cosmic-repairs' || 'images' }}
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.cosmic_repairs_only && 'cosmic-repairs' || inputs.installer_vm_only && 'installer-vm' || 'images' }}
   cancel-in-progress: true
 
 jobs:
@@ -77,11 +81,12 @@ jobs:
     with:
       architecture: x86_64
       runner: ubuntu-latest
+      installer_vm_only: ${{ inputs.installer_vm_only || false }}
     secrets: inherit
 
   arm64-images:
     name: ARM64 images
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.cosmic_repairs_only) }}
+    if: ${{ !inputs.installer_vm_only && !(github.event_name == 'workflow_dispatch' && inputs.cosmic_repairs_only) }}
     needs:
       - validate-runtime-artifacts
       - validate-image-matrix
@@ -99,7 +104,7 @@ jobs:
   publish-indexes:
     name: Publish verified multi-architecture indexes
     needs: [x64-images, arm64-images]
-    if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !inputs.installer_vm_only && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

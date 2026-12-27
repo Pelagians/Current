@@ -268,6 +268,8 @@ class Publication(unittest.TestCase):
                 self.assertIn("if: ${{ steps.build.outcome == 'failure' }}", step)
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertIn('needs: [x64-images, arm64-images]', workflow)
+        self.assertIn('!inputs.installer_vm_only', workflow.split('  publish-indexes:', 1)[1].split('runs-on:', 1)[0])
+        self.assertIn('filters+=(--driver standard)', native)
         self.assertIn('pattern: native-*', workflow)
         self.assertIn('COSIGN_PASSWORD: ""', workflow)
         self.assertIn('publish-image-index.py publish', workflow)

@@ -6,6 +6,9 @@ on:
       architecture:
         required: true
         type: string
+      installer_vm_only:
+        type: boolean
+        default: false
       runner:
         required: true
         type: string
@@ -34,8 +37,12 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           }
 
-          emit_output server_images python3 ./scripts/render-image-matrix.py gha --architecture '${{ inputs.architecture }}' server-images
-          emit_output workstation_images python3 ./scripts/render-image-matrix.py gha --architecture '${{ inputs.architecture }}' workstation-images
+          filters=()
+          if [[ '${{ inputs.installer_vm_only }}' == true ]]; then
+            filters+=(--driver standard)
+          fi
+          emit_output server_images python3 ./scripts/render-image-matrix.py gha --architecture '${{ inputs.architecture }}' server-images "${filters[@]}"
+          emit_output workstation_images python3 ./scripts/render-image-matrix.py gha --architecture '${{ inputs.architecture }}' workstation-images "${filters[@]}"
 
   server-images:
     name: Server Images (${{ matrix.name }})
