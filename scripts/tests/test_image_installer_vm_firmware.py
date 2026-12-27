@@ -24,7 +24,8 @@ class InstallerVMFirmware(unittest.TestCase):
         for arch, base, size in [('x86_64', '/usr/share/OVMF/OVMF_', '_4M'),
                                  ('aarch64', '/usr/share/AAVMF/AAVMF_', '')]:
             for secure, suffix in [(True, '.ms.fd'), (False, '.fd')]:
-                expected = (base + 'CODE' + size + suffix, base + 'VARS' + size + suffix)
+                code = '.ms.fd' if secure else '.secboot.fd'
+                expected = (base + 'CODE' + size + code, base + 'VARS' + size + suffix)
                 self.assertEqual(vm.firmware(arch, secure), expected)
 
     def test_secure_x86_requires_smm_and_protected_flash(self):
@@ -34,7 +35,7 @@ class InstallerVMFirmware(unittest.TestCase):
         self.assertIn('driver=cfi.pflash01,property=secure,value=on', args)
         self.assertIn('order=d', args)
         normal = self.args('x86_64', install=False)
-        self.assertIn('q35,accel=kvm', normal)
+        self.assertIn('q35,smm=on,accel=kvm', normal)
         self.assertIn('order=c', normal)
         self.assertNotIn('-cdrom', normal)
 

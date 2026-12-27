@@ -647,9 +647,9 @@ curl -sS --max-time 10 --data-binary 'anaconda-error' http://10.0.2.2:{port}/ins
 
 
 class QMP:
-    def __init__(self, path):
+    def __init__(self, path, timeout=20):
         self.socket = socket.socket(socket.AF_UNIX)
-        self.socket.settimeout(20)
+        self.socket.settimeout(timeout)
         for _ in range(100):
             try:
                 self.socket.connect(str(path))
@@ -716,24 +716,32 @@ class VM:
         subprocess.run(['qemu-img', 'create', '-f', 'qcow2', str(self.disk), '64G'], check=True)
         shutil.copyfile(self.variables, root / 'vars.fd')
 
-    def start(self, label, cd=True):
+    def start(self, label, interactive=True):
         import pexpect.fdpexpect
         for name in ('qmp', 'serial'):
             (self.root / name).unlink(missing_ok=True)
         args = qemu_args(self.arch, self.secure_boot, self.accel, self.code,
-                         self.root, self.disk, self.iso, cd)
+                         self.root, self.disk, self.iso, True)
         args += ['-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,id=nic0',
-                '-qmp', 'unix:' + str(self.root / 'qmp') + ',server=on,wait=off',
-                '-chardev', 'socket,id=serial,path=' + str(self.root / 'serial') + ',server=on,wait=off',
-                '-serial', 'chardev:serial']
+                 '-qmp', 'unix:' + str(self.root / 'qmp') + ',server=on,wait=off']
+        # The first boot only takes screenshots. Never leave its UART
+        # connected to an unread socket during firmware or kernel output.
+        serial_log = self.evidence / (label + '-serial.log')
+        if interactive:
+            args += ['-chardev', 'socket,id=serial,path=' + str(self.root / 'serial') + ',server=on,wait=off',
+                     '-serial', 'chardev:serial']
+        else:
+            args += ['-serial', 'file:' + str(serial_log)]
         self.process = subprocess.Popen(args, stdout=(self.evidence / (label + '-qemu.log')).open('w'), stderr=subprocess.STDOUT)
-        self.qmp = QMP(self.root / 'qmp')
+        self.qmp = QMP(self.root / 'qmp', timeout=120 if self.accel == 'tcg' else 20)
+        if not interactive:
+            return
         serial_socket = socket.socket(socket.AF_UNIX)
         serial_socket.connect(str(self.root / 'serial'))
         # fdspawn closes its descriptor directly. Transfer ownership so a later
         # socket destructor cannot close a descriptor reused by the next QMP.
         self.serial = pexpect.fdpexpect.fdspawn(serial_socket.detach(), encoding='utf-8', codec_errors='replace', timeout=120)
-        self.serial.logfile_read = (self.evidence / (label + '-serial.log')).open('w')
+        self.serial.logfile_read = serial_log.open('w')
 
     def screenshot(self, name):
         from PIL import Image
@@ -799,7 +807,6 @@ def run(args):
             raise RuntimeError('Stale firmware evidence at ' + stage)
         report['firmware'][stage] = data
 
-
     if shutil.disk_usage(root).free < 18 * 1024**3:
         raise RuntimeError('Need at least 18 GiB free for disposable installation/staging')
     password = secrets.token_hex(16)
@@ -844,11 +851,12 @@ def run(args):
     graphical_password_pending = False
     cosmic_stages = []
     try:
-        vm.start('original-iso')
-        for seconds in range(1, 5):
-            time.sleep(45)
-            vm.screenshot('original-iso-' + str(seconds * 45))
-            record('Original ISO UEFI screenshot captured at ' + str(seconds * 45) + ' seconds (requires visual review)')
+        vm.start('original-iso', interactive=False)
+        interval = 120 if slow else 45
+        for sample in range(1, 5):
+            time.sleep(interval)
+            vm.screenshot('original-iso-' + str(sample * interval))
+            record(f'Original ISO UEFI screenshot captured at {sample * interval} seconds (requires visual review)')
         vm.stop()
         # Fresh firmware variables prevent the preceding boot changing selection.
         shutil.copyfile(vm.variables, root / 'vars.fd')
@@ -857,6 +865,10 @@ def run(args):
         # rather than sending keys while OVMF is still selecting the boot device.
         deadline = time.monotonic() + (480 if slow else 120)
         while time.monotonic() < deadline:
+            # PL011 on ARM can produce considerable serial traffic while
+            # GRUB paints its menu. Drain it before the next QMP request.
+            if arch == 'aarch64':
+                vm.serial.expect(pexpect.TIMEOUT, timeout=1)
             vm.screenshot('grub-wait')
             try:
                 screen = subprocess.check_output(

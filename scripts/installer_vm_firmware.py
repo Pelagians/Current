@@ -11,8 +11,11 @@ def firmware(arch, secure_boot):
         raise ValueError('Unsupported UEFI architecture')
     # Ubuntu's .ms pair includes pre-enrolled keys. A Secure Boot capable
     # binary with a blank variable store would leave the VM in setup mode.
-    suffix = size + ('.ms.fd' if secure_boot else '.fd')
-    return base + 'CODE' + suffix, base + 'VARS' + suffix
+    # Use capable code even in setup mode. The no-secboot binaries can
+    # omit SecureBoot entirely, which cannot establish an observed value.
+    code = '.ms.fd' if secure_boot else '.secboot.fd'
+    variables = '.ms.fd' if secure_boot else '.fd'
+    return base + 'CODE' + size + code, base + 'VARS' + size + variables
 
 
 def qemu_args(arch, secure_boot, accel, code, root, disk, iso, install):
@@ -22,7 +25,7 @@ def qemu_args(arch, secure_boot, accel, code, root, disk, iso, install):
     arm = arch == 'aarch64'
     machine = 'virt,gic-version=3' if arm else 'q35'
     extra = []
-    if secure_boot and not arm:
+    if not arm:
         machine += ',smm=on'
         extra = ['-global', 'driver=cfi.pflash01,property=secure,value=on']
     args = ['qemu-system-' + arch, '-machine', machine + ',accel=' + accel,
