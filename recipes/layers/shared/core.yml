@@ -11,18 +11,12 @@ modules:
         - fzf
         - distrobox
         - podman-compose
-
-  - type: script
-    scripts:
-      - distrobox-helper-links.sh
-
-  # Cockpit is available on both servers and workstations.
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
         - cockpit
         - cockpit-ostree
         - cockpit-files
         - cockpit-storaged
         - cockpit-podman
+
+  - type: script
+    scripts:
+      - distrobox-helper-links.sh

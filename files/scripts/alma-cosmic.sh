@@ -9,6 +9,30 @@ case "$EL_MAJOR" in
   10) target=rhel+epel-10 ;;
   *) echo "Unsupported EL major for COSMIC: $EL_MAJOR" >&2; exit 1 ;;
 esac
+
+# The greeter needs fprintd-pam, missing from Alma's ARM runtime repositories.
+if [[ "$arch" == aarch64 ]]; then
+  packages=(fprintd fprintd-pam)
+  if [[ "$EL_MAJOR" == 9 ]]; then
+    repo=current-rocky-arm-fprint
+    base=https://dl.rockylinux.org/pub/rocky/9/devel/aarch64/os/
+    key=https://dl.rockylinux.org/pub/rocky/RPM-GPG-KEY-Rocky-9
+    packages+=(libfprint)
+  else
+    repo=current-alma-arm-devel
+    base=https://repo.almalinux.org/almalinux/10/devel/aarch64/os/
+    key=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
+  fi
+  allowed=$(IFS=,; echo "${packages[*]}")
+  dnf -y --setopt=install_weak_deps=False \
+    --repofrompath="${repo},${base}" \
+    --setopt="${repo}.includepkgs=${allowed}" \
+    --setopt="${repo}.gpgcheck=1" \
+    --setopt="${repo}.gpgkey=${key}" \
+    install fprintd-pam
+  rpm -q "${packages[@]}"
+fi
+
 dnf -y copr enable ligenix/enterprise-cosmic "${target}-${arch}"
 if [[ "$EL_MAJOR" != 9 ]]; then exit 0; fi
 

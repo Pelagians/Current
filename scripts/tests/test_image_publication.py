@@ -231,13 +231,14 @@ class Publication(unittest.TestCase):
 
     def test_package_transactions_run_only_on_the_intended_cpu(self):
         import subprocess
-        rocm = ['alma10/core', 'fedora/core']
-        arm = ['alma9/arm-core', 'alma9/arm-cosmic', 'alma10/arm-gnome', 'alma10/arm-cosmic']
-        for layer in arm + rocm:
-            source = (ROOT / 'recipes/layers' / (layer + '.yml')).read_text()
-            # These layers each contain a single architecture-guarded RUN.
-            _, snippet = source.split('RUN ')
-            snippet = snippet.partition('\n  - ')[0]
+        for layer in ('alma9/core', 'alma10/core', 'fedora/core'):
+            modules = yaml.safe_load((ROOT / 'recipes/layers' / (layer + '.yml')).read_text())['modules']
+            snippet, = (s for m in modules for s in m.get('snippets', []) if 'uname -m' in s)
+            snippet = snippet.removeprefix('RUN ')
+            intended = 'aarch64' if layer == 'alma9/core' else 'x86_64'
+            if layer == 'alma9/core':
+                self.assertIn('mesa-vulkan-drivers', modules[0]['snippets'][0])
+                self.assertEqual(modules[1]['from-file'], 'layers/shared/core-base.yml')
             if snippet.startswith('--mount='):
                 snippet = snippet.split(' ', 1)[1]
             for arch in ('x86_64', 'aarch64', 'riscv64'):
@@ -253,9 +254,13 @@ class Publication(unittest.TestCase):
                     env = dict(os.environ, PATH=str(tmp) + ':' + os.environ['PATH'], TEST_ARCH=arch, TEST_CALLS=str(tmp / 'calls'))
                     result = subprocess.run(['bash', '-euc', command], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode == 0, arch != 'riscv64', result.stderr)
-                    intended = 'x86_64' if layer in rocm else 'aarch64'
                     self.assertEqual((tmp / 'calls').exists(), arch == intended)
-                    if arch == intended and layer in rocm:
+                    if arch == intended and layer == 'alma9/core':
+                        args = (tmp / 'calls').read_text().split()
+                        self.assertIn('--setopt=current-alma-arm-devel.includepkgs=mesa-vulkan-drivers', args)
+                        self.assertIn('--setopt=current-alma-arm-devel.gpgcheck=1', args)
+                        self.assertEqual(args[-2:], ['install', 'mesa-vulkan-drivers'])
+                    elif arch == intended:
                         args = (tmp / 'calls').read_text().split()
                         self.assertLess(args.index('install'), args.index('--skip-broken'))
                         if layer == 'fedora/core':

@@ -9,3 +9,5 @@ modules:
         - kde-print-manager
         - kf5-kwallet
         - konsole5
+
+  - from-file: layers/shared/workstation-kde.yml

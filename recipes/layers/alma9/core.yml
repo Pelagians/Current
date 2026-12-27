@@ -1,5 +1,22 @@
 ---
 modules:
+  # Install the signed ARM Mesa package before the shared core requests it.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eux;
+        . /etc/os-release;
+        test "$ID" = almalinux;
+        test "${VERSION_ID%%.*}" = 9;
+        case "$(uname -m)" in x86_64) exit 0 ;; aarch64) ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
+        dnf -y --setopt=install_weak_deps=False
+        --repofrompath=current-alma-arm-devel,https://repo.almalinux.org/almalinux/9/devel/aarch64/os/
+        --setopt=current-alma-arm-devel.includepkgs=mesa-vulkan-drivers
+        --setopt=current-alma-arm-devel.gpgcheck=1
+        --setopt=current-alma-arm-devel.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-9
+        install mesa-vulkan-drivers;
+        rpm -q mesa-vulkan-drivers
+
   - from-file: layers/shared/core-base.yml
   - from-file: layers/alma/core.yml
   - from-file: layers/shared/core.yml

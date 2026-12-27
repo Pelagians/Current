@@ -50,31 +50,21 @@ def validate_recipe(row, platforms):
     check('shared/server', not workstation)
 
     # A server must never pull in a desktop, its portals or the workstation defaults.
-    kde_variant = 'alma9/kde' if platform == 'alma9' else 'shared/workstation-kde-modern'
-    first_desktop = kde_variant if desktop == 'kde' else f'shared/workstation-{desktop}'
     check('shared/flatpak-base', workstation, before='shared/workstation-common')
-    check('shared/workstation-common', workstation, before=first_desktop)
+    check('shared/workstation-common', workstation)
     check('shared/workstation-modern', workstation and platform != 'alma9')
-    for environment in ('gnome', 'cosmic', 'kde'):
-        check(f'shared/workstation-{environment}', desktop == environment)
-
-    check('shared/workstation-gnome-modern', desktop == 'gnome' and platform != 'alma9')
-    check('alma9/gnome', desktop == 'gnome' and platform == 'alma9')
-    for family in ('alma', 'fedora'):
-        check(f'{family}/cosmic', desktop == 'cosmic' and platform.startswith(family),
-              before='shared/workstation-cosmic')
-    for variant in ('alma9/kde', 'shared/workstation-kde-modern'):
-        check(variant, desktop == 'kde' and variant == kde_variant, before='shared/workstation-kde')
-
-    # Supplemental packages precede the transaction that needs them. The same
-    # recipe runs on both CPUs, with an architecture guard inside each module.
-    arm = 'linux/arm64' in platforms
-    check('alma9/arm-core', arm and platform == 'alma9', before='shared/core-base')
-    check('alma10/arm-gnome', arm and platform == 'alma10' and desktop == 'gnome',
-          before='shared/workstation-gnome-modern')
-    for distro in ('alma9', 'alma10'):
-        check(f'{distro}/arm-cosmic', arm and platform == distro and desktop == 'cosmic',
-              before='alma/cosmic')
+    for environment, variants in {
+        'gnome': {'alma9/gnome': platform == 'alma9', 'shared/workstation-gnome-modern': platform != 'alma9'},
+        'kde': {'alma9/kde': platform == 'alma9', 'shared/workstation-kde-modern': platform != 'alma9'},
+        'cosmic': {'alma/cosmic': alma, 'fedora/cosmic': not alma},
+    }.items():
+        shared = f'shared/workstation-{environment}'
+        check(shared, desktop == environment)
+        for variant, applicable in variants.items():
+            selected = desktop == environment and applicable
+            check(variant, selected, before=shared)
+            if selected:
+                check('shared/workstation-common', before=variant)
 
     nvidia = driver != 'standard'
     # ROCm at the end of the platform core must select the OpenCL loader first.
@@ -125,13 +115,13 @@ def validate_layers(used):
             owners[item.strip()].append(path)
 
     for name, items in {
-        'shared/core-base': ['source: base/runtime'],
+        'shared/core-base': ['source: base/runtime', 'pcp'],
         'shared/core': ['cockpit'],
-        'shared/services': ['source: k3s/shared', 'pcp', 'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
+        'shared/services': ['source: k3s/shared', 'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
         'shared/nvidia-base': ['pcp-pmda-nvidia-gpu', 'current-pcp-nvidia-pmda-apply.service'],
         'shared/flatpak-base': ['source: flatpak/base'],
         'shared/workstation-common': ['source: workstation/shared', 'current-workstation-dm-apply.service'],
-        'shared/workstation-gnome': ['source: gnome/shared'],
+        'shared/workstation-gnome': ['source: gnome/shared', 'org.gnome.Loupe'],
         'alma9/gnome': ['source: gnome/alma9'],
         'shared/workstation-kde': ['xdg-desktop-portal-kde'],
     }.items():

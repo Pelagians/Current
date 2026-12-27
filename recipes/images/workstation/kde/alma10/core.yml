@@ -10,6 +10,5 @@ modules:
   - from-file: layers/alma10/core.yml
   - from-file: layers/alma10/workstation.yml
   - from-file: layers/shared/workstation-kde-modern.yml
-  - from-file: layers/shared/workstation-kde.yml
   - type: initramfs
   - type: signing

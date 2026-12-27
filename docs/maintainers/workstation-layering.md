@@ -48,7 +48,7 @@ records the managed IDs in `/var/lib/current-flatpak-defaults` after success.
 An unsuccessful removal keeps the previous list for a retry. Images predating
 that file use `/usr/share/current/workstation/legacy-desktop-flatpaks` for
 their first comparison. This migration list covers desktop-specific defaults,
-including the three Alma 9 GNOME replacements. It excludes the shared baseline.
+including Loupe, Text Editor and Ptyxis. It excludes the shared baseline.
 
 ## Brave Origin
 
@@ -95,7 +95,7 @@ backend. Gwenview, Haruna, ISO Image Writer, Kamoso and Okular
 use the managed Flathub remote.
 
 Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
-Plasma 6 before `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
+Plasma 6. Each includes `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
 and compositor into separate packages. The common layer adds SDDM with KWin,
 the shell, settings, device controls and the `kde/shared` marker. It
 checks the vendor portal selection and installs the

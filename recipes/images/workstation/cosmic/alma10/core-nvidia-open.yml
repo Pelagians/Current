@@ -11,9 +11,7 @@ modules:
   - from-file: layers/alma10/core.yml
   - from-file: layers/alma/nvidia-open.yml
   - from-file: layers/alma10/workstation.yml
-  - from-file: layers/alma10/arm-cosmic.yml
   - from-file: layers/alma/cosmic.yml
-  - from-file: layers/shared/workstation-cosmic.yml
   - from-file: layers/alma/nvidia-workstation.yml
   - type: initramfs
   - type: signing

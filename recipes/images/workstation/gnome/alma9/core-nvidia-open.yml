@@ -7,11 +7,9 @@ platforms:
   - linux/amd64
   - linux/arm64
 modules:
-  - from-file: layers/alma9/arm-core.yml
   - from-file: layers/alma9/core.yml
   - from-file: layers/alma9/nvidia-open.yml
   - from-file: layers/alma9/workstation.yml
-  - from-file: layers/shared/workstation-gnome.yml
   - from-file: layers/alma9/gnome.yml
   - from-file: layers/alma9/nvidia-workstation.yml
   - type: initramfs

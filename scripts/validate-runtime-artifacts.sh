@@ -151,7 +151,7 @@ grep -q 'from-file: layers/shared/system-policy.yml' recipes/layers/shared/core-
 reject_matches -q 'tailscale.repo' recipes/layers/shared/core-base.yml
 reject_matches -q 'pmcd.service' recipes/layers/shared/core-base.yml
 reject_matches -q 'bootc-fetch-apply-updates' recipes/layers/shared/core-base.yml
-grep -q '^        - pcp$' recipes/layers/shared/services.yml
+grep -q '^        - pcp$' recipes/layers/shared/core-base.yml
 grep -q 'pmcd.service' recipes/layers/shared/services.yml
 grep -q 'tailscale.repo' recipes/layers/shared/services.yml
 grep -q 'tailscaled.service' recipes/layers/shared/services.yml

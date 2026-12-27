@@ -10,6 +10,5 @@ modules:
   - from-file: layers/fedora/core.yml
   - from-file: layers/fedora/workstation.yml
   - from-file: layers/shared/workstation-kde-modern.yml
-  - from-file: layers/shared/workstation-kde.yml
   - type: initramfs
   - type: signing

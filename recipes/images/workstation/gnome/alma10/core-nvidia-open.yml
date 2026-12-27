@@ -10,8 +10,6 @@ modules:
   - from-file: layers/alma10/core.yml
   - from-file: layers/alma/nvidia-open.yml
   - from-file: layers/alma10/workstation.yml
-  - from-file: layers/shared/workstation-gnome.yml
-  - from-file: layers/alma10/arm-gnome.yml
   - from-file: layers/shared/workstation-gnome-modern.yml
   - from-file: layers/alma/nvidia-workstation.yml
   - type: initramfs

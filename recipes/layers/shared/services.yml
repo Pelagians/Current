@@ -17,12 +17,6 @@ modules:
         - k3s-agent.service
 
   # PCP collects local metrics and keeps their history.
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - pcp
-
   - type: systemd
     system:
       enabled:

@@ -36,17 +36,16 @@ The first 32-image CI run built 19 images successfully. It exposed three missing
 Alma ARM packages in the normal runtime repositories: Alma 9
 `mesa-vulkan-drivers`, and Alma 10 `loupe` and `fprintd-pam` (required by the
 native COSMIC greeter). Signed native builds exist in Alma's devel repository.
-The experimental ARM recipes use small distro/role-specific layers to install
-these packages before their normal shared transactions. Each transaction
-restricts devel to the required package names and direct missing subpackages
-(`glycin-loaders` or `fprintd`), verifies signatures with the base image's Alma
-key and leaves no repository configuration installed. These layers exit before package/repository changes on x64; Alma 10 servers acquire neither desktop dependency.
+GNOME now uses the managed Loupe Flatpak. On ARM, `alma9/core.yml` installs
+Mesa before the shared core, and `files/scripts/alma-cosmic.sh` installs
+`fprintd-pam` before enabling the COSMIC repository. These transactions
+restrict devel to the required packages, verify signatures and leave no
+repository configuration installed. Both skip the extra packages on x64.
 
 Alma [describes devel as a build dependency repository](https://wiki.almalinux.org/repos/AlmaLinux)
 and explicitly discourages runtime use. These ARM Alma lanes remain experimental
 pending an appropriate runtime package source and boot qualification. Successful
-candidate builds do not remove that limitation. Their architecture-guarded package layers are
-`alma9/arm-core.yml`, `alma10/arm-gnome.yml` and `alma10/arm-cosmic.yml`.
+candidate builds do not remove that limitation.
 
 Source inspection on 2026-09-30 confirmed:
 
@@ -89,7 +88,7 @@ and nvcc version are checked after cleanup too. A compile-only CUDA probe verifi
 the host compiler and headers without requiring a GPU or a separate cuda-gcc RPM.
 
 Alma 9 ARM COSMIC also needs `fprintd-pam`, which is absent from Alma 9's ARM
-runtime and devel repositories. `alma9/arm-cosmic.yml` restricts a transaction to
+runtime and devel repositories. `files/scripts/alma-cosmic.sh` restricts a transaction to
 Rocky 9's signed native `fprintd`, `fprintd-pam` and `libfprint` packages from its
 devel repository. The native installation succeeds with signature checks;
 all other dependencies come from the image's normal repositories. No repository

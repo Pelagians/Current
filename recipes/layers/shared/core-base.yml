@@ -83,6 +83,7 @@ modules:
         - socat
         - ebtables
         - ethtool
+        - pcp
 
   - type: files
     files:

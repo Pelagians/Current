@@ -10,3 +10,5 @@ modules:
       packages:
         - openconnect-gui
         - gui-scale-applet
+
+  - from-file: layers/shared/workstation-cosmic.yml

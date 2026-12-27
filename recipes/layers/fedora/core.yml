@@ -9,11 +9,6 @@ modules:
         - dnf5-plugins
         - just
         - plocate
-
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
         - opentofu
         - helm
 

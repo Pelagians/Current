@@ -1,5 +1,7 @@
 ---
 modules:
+  - from-file: layers/shared/workstation-gnome.yml
+
   - type: dnf
     install:
       install-weak-deps: false
@@ -32,7 +34,6 @@ modules:
           title: Flathub (system, managed)
         install:
           - org.gnome.TextEditor
-          - org.gnome.Loupe
           - app.devsuite.Ptyxis
 
   # Alma 9 GNOME-only dconf overrides live under `gnome/alma9/`
