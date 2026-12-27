@@ -54,7 +54,11 @@ class InstallerVMFirmware(unittest.TestCase):
                 self.assertIn('if=none,id=media,media=cdrom,format=raw,readonly=on,file=/media.iso', args)
                 self.assertIn('scsi-cd,bus=scsi0.0,drive=media,bootindex=1', args)
                 self.assertNotIn('-cdrom', args)
-                self.assertNotIn('/media.iso', ' '.join(self.args('aarch64', secure, accel, False)))
+                self.assertIn('-no-reboot', args)
+                installed = self.args('aarch64', secure, accel, False)
+                self.assertIn('virtio-scsi-pci,id=scsi0', installed)
+                for option in ('-no-reboot', 'bootindex=', '/media.iso', 'scsi-cd'):
+                    self.assertNotIn(option, ' '.join(installed))
 
     def test_no_architecture_or_secure_boot_fallback(self):
         with self.assertRaises(ValueError):

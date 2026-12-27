@@ -45,10 +45,12 @@ def qemu_args(arch, secure_boot, accel, code, root, disk, iso, install):
         # install disk on virtio-blk (vda), distinct from the ejectable CD.
         args += ['-device', 'usb-kbd',
                  '-drive', 'if=none,id=osdisk,format=qcow2,file=' + str(disk),
-                 '-device', 'virtio-blk-pci,drive=osdisk']
+                 '-device', 'virtio-blk-pci,drive=osdisk',
+                 '-device', 'virtio-scsi-pci,id=scsi0']
         if install:
-            args += ['-device', 'virtio-scsi-pci,id=scsi0',
-                     '-drive', 'if=none,id=media,media=cdrom,format=raw,readonly=on,file=' + str(iso),
+            # AAVMF reselects the SCSI CD despite Kickstart reboot --eject.
+            # Exit on the installer reset so the next start can omit the CD.
+            args += ['-no-reboot', '-drive', 'if=none,id=media,media=cdrom,format=raw,readonly=on,file=' + str(iso),
                      '-device', 'scsi-cd,bus=scsi0.0,drive=media,bootindex=1']
     else:
         args += ['-drive', 'if=virtio,format=qcow2,file=' + str(disk)]

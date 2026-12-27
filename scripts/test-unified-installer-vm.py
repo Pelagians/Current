@@ -749,14 +749,14 @@ class VM:
         for name in ('qmp', 'serial'):
             (self.root / name).unlink(missing_ok=True)
         args = qemu_args(self.arch, self.secure_boot, self.accel, self.code,
-                         self.root, self.disk, self.iso, True)
+                         self.root, self.disk, self.iso, label != 'installed')
         if label == 'installation':
             print('QEMU machine profile:', args[:9], flush=True)
         args += ['-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net,id=nic0',
                  '-qmp', 'unix:' + str(self.root / 'qmp') + ',server=on,wait=off']
         # The first boot only takes screenshots. Never leave its UART
         # connected to an unread socket during firmware or kernel output.
-        serial_log = self.evidence / (label + '-serial.log')
+        serial_log = self.evidence / ((label if label != 'installed' else 'installation') + '-serial.log')
         if interactive:
             args += ['-chardev', 'socket,id=serial,path=' + str(self.root / 'serial') + ',server=on,wait=off',
                      '-serial', 'chardev:serial']
@@ -771,7 +771,7 @@ class VM:
         # fdspawn closes its descriptor directly. Transfer ownership so a later
         # socket destructor cannot close a descriptor reused by the next QMP.
         self.serial = pexpect.fdpexpect.fdspawn(serial_socket.detach(), encoding='utf-8', codec_errors='replace', timeout=120)
-        self.serial.logfile_read = serial_log.open('w')
+        self.serial.logfile_read = serial_log.open('a' if label == 'installed' else 'w')
 
     def screenshot(self, name):
         from PIL import Image
@@ -950,10 +950,12 @@ def run(args):
         record('Installation kernel started through original ISO UEFI GRUB with test-only Kickstart answers')
         # Keep reading serial output and preserve screenshots even on installer failure.
         next_trace = time.monotonic() + 85
-        deadline = time.monotonic() + (600 if args.scenario == 'reject-btrfs' else 5400 if slow else 1800)
+        deadline = time.monotonic() + (600 if args.scenario == 'reject-btrfs' else 9600 if slow else 1800)
+        awaiting_reset = arch == 'aarch64'
         while time.monotonic() < deadline:
             result = vm.serial.expect(['current-vm login:', pexpect.TIMEOUT, pexpect.EOF], timeout=45)
-            vm.screenshot('installation-latest')
+            if result != 2:
+                vm.screenshot('installation-latest')
             if (evidence / 'install-error.log').exists() or (evidence / 'storage-rejected.log').exists():
                 if args.scenario == 'reject-btrfs':
                     logs = '\n'.join(path.read_text(errors='replace') for path in evidence.glob('*.log'))
@@ -973,7 +975,17 @@ def run(args):
                     raise RuntimeError('Btrfs rejection test unexpectedly reached installed login')
                 break
             if result == 2:
-                raise RuntimeError('VM serial disconnected during installation')
+                if (not awaiting_reset or not (evidence / 'install-marker.log').is_file()
+                        or 'reboot: Restarting system' not in vm.serial.before
+                        or vm.process.wait(timeout=30) != 0):
+                    raise RuntimeError('VM serial disconnected without a successful installer reboot')
+                # Keep NVRAM and PCI devices. Do not select the disk via
+                # bootindex, create an entry or override firmware boot order.
+                vm.stop()
+                vm.start('installed')
+                awaiting_reset = False
+                record('Removed ARM installer CD after Anaconda reboot, retained disk and NVRAM')
+                continue
             if (args.trace_initrd or slow) and time.monotonic() >= next_trace:
                 next_trace = time.monotonic() + 85
                 with (evidence / 'installation-monitor.log').open('a') as monitor:
