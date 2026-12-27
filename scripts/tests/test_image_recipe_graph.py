@@ -10,6 +10,20 @@ import image_matrix as matrix
 
 
 class RecipeGraph(unittest.TestCase):
+    def test_bootupd_backport_is_scoped_to_native_legacy_readers(self):
+        recipes = matrix.ROOT / 'recipes'
+        for recipe in [recipes / 'bootstrap.yml', *sorted((recipes / 'images').rglob('*.yml'))]:
+            graph = matrix.recipe_graph(recipe)
+            lane = next((name for name in ('alma9', 'alma10') if name in recipe.parts), None)
+            if recipe.name == 'bootstrap.yml':
+                lane = 'fedora'
+            stages = [path for path in graph if path.name == 'bootupd-builder.yml']
+            self.assertEqual(stages, [recipes / 'layers' / lane / 'bootupd-builder.yml'] if lane else [], recipe)
+            self.assertEqual(graph.count(recipes / 'layers/shared/bootupd-reader.yml'), int(bool(lane)), recipe)
+            if lane:
+                self.assertRegex(stages[0].read_text(), r'@sha256:[a-f0-9]{64}\n')
+                self.assertIn('stages:\n  - from-file: layers/' + lane + '/bootupd-builder.yml\nmodules:', recipe.read_text())
+
     def test_el9_policy_directory_relabel_is_nonrecursive_and_destination_owned(self):
         conf = matrix.ROOT / 'files/alma9/runtime/usr/lib/tmpfiles.d/current-selinux-targeted.conf'
         entries = [line for line in conf.read_text().splitlines() if line and not line.startswith('#')]

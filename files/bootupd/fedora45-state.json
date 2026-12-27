@@ -1,0 +1,68 @@
+{
+  "installed": {
+    "EFI": {
+      "meta": {
+        "timestamp": "2026-12-26T11:05:38.840200975Z",
+        "version": "grub2 1:2.12-84.fc45,shim 16.1-7",
+        "versions": [
+          {
+            "name": "grub2",
+            "evr": "1:2.12-84.fc45"
+          },
+          {
+            "name": "shim",
+            "evr": "16.1-7"
+          }
+        ],
+        "default-bootloader": null
+      },
+      "filetree": {
+        "children": {
+          "BOOT/BOOTX64.EFI": {
+            "source": "shim/16.1-7/EFI/BOOT/BOOTX64.EFI",
+            "size": 1036008,
+            "sha512": "sha512:c6d2b60e5229fee18cd4df40822bcb721303d6d46c549209080780d78f022f94fc63c599baf3c663159372506e15b9abea8d065520792d542b318af6bbf14cba"
+          },
+          "BOOT/fbx64.efi": {
+            "source": "shim/16.1-7/EFI/BOOT/fbx64.efi",
+            "size": 119288,
+            "sha512": "sha512:7a1d00f849678c53aa2f3ffe8f4bc6666f842a853775331618494e2c478d0dc3e6749459a196581ccc993ee25cfadbea8fbf1a13eae509c12ef2e7cd8a2bf578"
+          },
+          "fedora/BOOTX64.CSV": {
+            "source": "shim/16.1-7/EFI/fedora/BOOTX64.CSV",
+            "size": 110,
+            "sha512": "sha512:0c29b8ae73171ef683ba690069c1bae711e130a084a81169af33a83dfbae4e07d909c2482dbe89a96ab26e171f17c53f1de8cb13d558bc1535412ff8accf253f"
+          },
+          "fedora/grubx64.efi": {
+            "source": "grub2/1:2.12-84.fc45/EFI/fedora/grubx64.efi",
+            "size": 4161960,
+            "sha512": "sha512:abd8fdc49b4638bf95093bd19e4ede013732a507f46c3dc7dc74ef5328273a50f2e6f2a08d11c2e80b3aeba03f16660204de8e3c87079bfae96ec490e1c8c302"
+          },
+          "fedora/mmx64.efi": {
+            "source": "shim/16.1-7/EFI/fedora/mmx64.efi",
+            "size": 874360,
+            "sha512": "sha512:76dbe20fa3f2ded39fcff8c858c91fd88a72e685fce10c306e510c50c052f2d55bd44432ae71a06941b13a1cd6be5a451109ffa3440473e41af81bfecb4a9940"
+          },
+          "fedora/shim.efi": {
+            "source": "shim/16.1-7/EFI/fedora/shim.efi",
+            "size": 1036008,
+            "sha512": "sha512:c6d2b60e5229fee18cd4df40822bcb721303d6d46c549209080780d78f022f94fc63c599baf3c663159372506e15b9abea8d065520792d542b318af6bbf14cba"
+          },
+          "fedora/shimx64.efi": {
+            "source": "shim/16.1-7/EFI/fedora/shimx64.efi",
+            "size": 1036008,
+            "sha512": "sha512:c6d2b60e5229fee18cd4df40822bcb721303d6d46c549209080780d78f022f94fc63c599baf3c663159372506e15b9abea8d065520792d542b318af6bbf14cba"
+          }
+        }
+      },
+      "adopted-from": null
+    }
+  },
+  "pending": null,
+  "static-configs": {
+    "timestamp": "1970-01-01T00:00:00Z",
+    "version": "0.3.2",
+    "versions": null,
+    "default-bootloader": null
+  }
+}

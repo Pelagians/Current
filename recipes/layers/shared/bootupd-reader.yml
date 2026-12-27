@@ -1,0 +1,14 @@
+modules:
+  # Only replace the exact native reader used to build the backport.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN --mount=type=bind,from=bootupd-builder,src=/out,dst=/tmp/bootupd,ro
+        set -eu;
+        native=$(rpm -q --qf '%{VERSION}-%{RELEASE}' bootupd);
+        expected="bootupd-$native.current1.$(rpm --eval '%{_arch}')";
+        test -f "/tmp/bootupd/$expected.rpm" ||
+        { echo "Review bootupd reader compatibility for $native before rebuilding" >&2; exit 1; };
+        dnf -y --disablerepo='*' install "/tmp/bootupd/$expected.rpm";
+        test "$(rpm -q bootupd)" = "$expected";
+        dnf clean all

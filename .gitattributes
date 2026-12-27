@@ -3,3 +3,4 @@
 scripts/tests/fixtures/cosmic-welcome/*.tsv whitespace=-blank-at-eol
 # Unified patches retain the space prefix on blank context lines.
 packages/cosmic-repairs/patches/*.patch whitespace=-blank-at-eol
+files/bootupd/*.patch whitespace=-blank-at-eol

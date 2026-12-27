@@ -7,6 +7,8 @@ image-version: 44@sha256:1f16571ce367d1b7b640b020328543687516589d9654cc38d67223f
 platforms:
   - linux/amd64
   - linux/arm64
+stages:
+  - from-file: layers/fedora/bootupd-builder.yml
 modules:
   - type: dnf
     install:
@@ -36,6 +38,7 @@ modules:
         - xfsprogs
         - vim-minimal
         - less
+  - from-file: layers/shared/bootupd-reader.yml
   - from-file: layers/shared/setup.yml
   - type: files
     files:

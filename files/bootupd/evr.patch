@@ -1,0 +1,40 @@
+--- a/src/packagesystem.rs
++++ b/src/packagesystem.rs
+@@ -15,4 +15,5 @@
+ pub(crate) struct Module {
+     pub(crate) name: String,
++    #[serde(alias = "evr")]
+     pub(crate) rpm_evr: String,
+ }
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -129,8 +129,29 @@
+     use super::*;
+     use anyhow::Result;
+     use chrono::Duration;
+ 
++    #[test]
++    fn test_current_fedora45_rollback() -> Result<()> {
++        let data = include_str!("../tests/fixtures/fedora45-state.json");
++        let state: SavedState = serde_json::from_str(data)?;
++        let installed = &state.installed["EFI"].meta;
++        let old: SavedState = serde_json::from_str(include_str!(
++            "../tests/fixtures/example-state-versions-v0.json"
++        ))?;
++        assert_eq!(installed.can_upgrade_to(&old.installed["EFI"].meta), Ordering::Greater);
++        let output = serde_json::to_value(&state)?;
++        let grub = &output["installed"]["EFI"]["meta"]["versions"][0];
++        assert_eq!(grub["rpm_evr"], "1:2.12-84.fc45");
++        assert!(grub.get("evr").is_none());
++        let again: SavedState = serde_json::from_value(output)?;
++        assert_eq!(again.installed["EFI"].meta, *installed);
++        for bad in [r#"{"name":"shim"}"#, r#"{"name":"shim","evr":1}"#,
++                    r#"{"name":"shim","evr":"1","rpm_evr":"2"}"#] {
++            assert!(serde_json::from_str::<Module>(bad).is_err());
++        }
++        Ok(())
++    }
+     #[test]
+     fn test_meta_compare() {
+         let t = Utc::now();
+         let a = ContentMetadata {

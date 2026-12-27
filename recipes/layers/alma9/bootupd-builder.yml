@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/stage-v1.json
+name: bootupd-builder
+from: quay.io/almalinuxorg/almalinux:9@sha256:b47d8370be0b2981b257c5ecbb02ead92be6c9a248502e84de149ee51c1eaf2f
+modules:
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files/bootupd,dst=/src,ro bash /src/build.sh

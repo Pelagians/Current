@@ -1,5 +1,7 @@
 ---
 modules:
+  - from-file: layers/shared/bootupd-reader.yml
+
   # Alma/RHEL-family repository setup required before shared/core.yml installs
   # common core tools that come from EPEL/CRB on EL-derived images.
   - type: dnf

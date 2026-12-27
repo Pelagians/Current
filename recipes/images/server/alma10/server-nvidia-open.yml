@@ -6,6 +6,8 @@ image-version: 10
 platforms:
   - linux/amd64
   - linux/arm64
+stages:
+  - from-file: layers/alma10/bootupd-builder.yml
 modules:
   - from-file: layers/shared/core-base.yml
   - from-file: layers/alma/core.yml

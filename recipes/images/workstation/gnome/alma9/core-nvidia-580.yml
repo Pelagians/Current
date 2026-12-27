@@ -5,6 +5,8 @@ base-image: quay.io/almalinuxorg/almalinux-bootc
 image-version: latest
 platforms:
   - linux/amd64
+stages:
+  - from-file: layers/alma9/bootupd-builder.yml
 modules:
   - from-file: layers/shared/core-base.yml
   - from-file: layers/alma/core.yml
