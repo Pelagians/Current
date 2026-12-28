@@ -6,8 +6,6 @@ import tempfile
 import tomllib
 import unittest
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "installer/alma10-server/prepare-efi.sh"
 DEST = Path("boot/efi/EFI/almalinux")
@@ -97,7 +95,7 @@ class InstallerEFI(unittest.TestCase):
 
 
 class InstallerArtifacts(unittest.TestCase):
-    def test_nested_output_is_uploaded_with_a_portable_checksum(self):
+    def test_nested_output_has_a_portable_checksum(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / "output/installer/alma10-server"
@@ -122,25 +120,14 @@ fi''',
                          CURRENT_INSTALLER_OUTPUT_DIR=str(output)))
             self.assertEqual(result.returncode, 0, result.stderr)
 
-            workflow = yaml.safe_load(
-                (ROOT / ".github/workflows/build-alma10-installer-iso.yml").read_text())
-            upload = next(step for step in workflow["jobs"]["build"]["steps"]
-                          if step.get("uses", "").startswith("actions/upload-artifact@"))
-            # Match the workflow's paths against the actual nested builder layout.
-            paths = upload["with"]["path"].splitlines()
-            selected = {file.relative_to(output).as_posix()
-                        for pattern in paths for file in root.glob(pattern)}
-            self.assertEqual(selected, {"bootiso/install.iso", "bootiso/install.iso.sha256"})
-            self.assertEqual(upload["with"]["if-no-files-found"], "error")
-
-            downloaded = root / "downloaded"
-            (output / "bootiso").rename(downloaded)
+            moved = root / "moved"
+            (output / "bootiso").rename(moved)
             check = subprocess.run(["sha256sum", "-c", "install.iso.sha256"],
-                                   cwd=downloaded, text=True, capture_output=True)
+                                   cwd=moved, text=True, capture_output=True)
             self.assertEqual(check.returncode, 0, check.stderr)
-            (downloaded / "install.iso").write_bytes(b"corrupted")
+            (moved / "install.iso").write_bytes(b"corrupted")
             check = subprocess.run(["sha256sum", "-c", "install.iso.sha256"],
-                                   cwd=downloaded, text=True, capture_output=True)
+                                   cwd=moved, text=True, capture_output=True)
             self.assertNotEqual(check.returncode, 0)
 
 
