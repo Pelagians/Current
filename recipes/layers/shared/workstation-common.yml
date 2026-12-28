@@ -143,10 +143,10 @@ modules:
   - from-file: layers/shared/flatpak-base.yml
 
   # Intel microcode and thermal management belong only on x86 workstations.
-  - type: containerfile
+  - type: script
     snippets:
       - >-
-        RUN case "$(uname -m)" in
+        case "$(uname -m)" in
         x86_64) dnf -y --setopt=install_weak_deps=False install microcode_ctl thermald ;;
         aarch64) : ;;
         *) echo "Unsupported workstation architecture" >&2; exit 1 ;;
@@ -173,8 +173,7 @@ modules:
     nofile-limits: true
     brew-analytics: false
 
-  - type: containerfile
+  - type: script
     snippets:
-      - RUN curl -fsSL https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo -o /etc/yum.repos.d/brave-browser.repo
-      - RUN dnf install -y brave-origin
-      - RUN dnf clean all && rm -rf /var/cache/dnf /var/tmp/* /tmp/*
+      - curl -fsSL https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo -o /etc/yum.repos.d/brave-browser.repo
+      - dnf install -y brave-origin

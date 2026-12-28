@@ -9,10 +9,10 @@ modules:
         - just
 
   # Only x86_64 has the complete ROCm package set.
-  - type: containerfile
+  - type: script
     snippets:
       - >-
-        RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro set -eux;
+        set -eux;
         case "$(uname -m)" in x86_64) ;; aarch64) exit 0 ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
         cp /tmp/files/dnf/rocm.repo /etc/yum.repos.d/rocm.repo; rpm --import https://repo.radeon.com/rocm/rocm.gpg.key;
         dnf -y --setopt=install_weak_deps=False install clinfo amd-smi-lib rocminfo rocm-opencl-devel rocm-smi-lib

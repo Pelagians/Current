@@ -233,14 +233,12 @@ class Publication(unittest.TestCase):
         import subprocess
         for layer in ('alma9/core', 'alma10/core', 'fedora/core'):
             modules = yaml.safe_load((ROOT / 'recipes/layers' / (layer + '.yml')).read_text())['modules']
-            snippet, = (s for m in modules for s in m.get('snippets', []) if 'uname -m' in s)
-            snippet = snippet.removeprefix('RUN ')
+            snippet, = (s for m in modules if m.get('type') == 'script'
+                        for s in m.get('snippets', []) if 'uname -m' in s)
             intended = 'aarch64' if layer == 'alma9/core' else 'x86_64'
             if layer == 'alma9/core':
                 self.assertIn('mesa-vulkan-drivers', modules[0]['snippets'][0])
                 self.assertEqual(modules[1]['from-file'], 'layers/alma/core.yml')
-            if snippet.startswith('--mount='):
-                snippet = snippet.split(' ', 1)[1]
             for arch in ('x86_64', 'aarch64', 'riscv64'):
                 with self.subTest(layer=layer, arch=arch), tempfile.TemporaryDirectory() as directory:
                     tmp = Path(directory)
@@ -257,6 +255,7 @@ class Publication(unittest.TestCase):
                     self.assertEqual((tmp / 'calls').exists(), arch == intended)
                     if arch == intended and layer == 'alma9/core':
                         args = (tmp / 'calls').read_text().split()
+                        self.assertIn('--setopt=cachedir=/var/cache/libdnf5', args)
                         self.assertIn('--setopt=current-alma-arm-devel.includepkgs=mesa-vulkan-drivers', args)
                         self.assertIn('--setopt=current-alma-arm-devel.gpgcheck=1', args)
                         self.assertEqual(args[-2:], ['install', 'mesa-vulkan-drivers'])

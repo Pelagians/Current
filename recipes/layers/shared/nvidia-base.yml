@@ -18,9 +18,15 @@ modules:
       # Keep RPM package GPG checking enabled, but disable repo metadata GPG checking so
       # later unrelated DNF transactions do not fail before package resolution.
       - RUN sed -i -e 's/^repo_gpgcheck=.*/repo_gpgcheck=0/' -e 's/^gpgcheck=.*/gpgcheck=1/' /etc/yum.repos.d/nvidia-container-toolkit.repo && if ! grep -q '^repo_gpgcheck=' /etc/yum.repos.d/nvidia-container-toolkit.repo; then printf '\nrepo_gpgcheck=0\n' >> /etc/yum.repos.d/nvidia-container-toolkit.repo; fi && if ! grep -q '^gpgcheck=' /etc/yum.repos.d/nvidia-container-toolkit.repo; then printf 'gpgcheck=1\n' >> /etc/yum.repos.d/nvidia-container-toolkit.repo; fi
-      - RUN dnf -y --enablerepo "nvidia-container-toolkit" install nvidia-container-toolkit nvidia-container-toolkit-base libnvidia-container-tools libnvidia-container1
-      - RUN chmod 0755 /usr/local/libexec/current/current-pcp-nvidia-pmda-apply
-      - RUN ldconfig
+
+  - type: script
+    snippets:
+      - dnf -y --enablerepo nvidia-container-toolkit install nvidia-container-toolkit nvidia-container-toolkit-base libnvidia-container-tools libnvidia-container1
+      - chmod 0755 /usr/local/libexec/current/current-pcp-nvidia-pmda-apply
+      - ldconfig
+
+  - type: containerfile
+    snippets:
       - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/configure-units.sh enable current-pcp-nvidia-pmda-apply.service
 
   - type: kargs

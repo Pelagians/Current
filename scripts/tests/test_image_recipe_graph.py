@@ -60,6 +60,26 @@ class RecipeGraph(unittest.TestCase):
                         patch.object(validator, 'LAYERS', layers), self.assertRaisesRegex(SystemExit, message):
                     validator.validate_recipe(row, {'linux/amd64', 'linux/arm64'})
 
+    def test_dnf_transactions_use_bluebuild_cache(self):
+        recipes = {row['recipe']: row['platform'] for row in matrix.load_rows()}
+        for recipe, platform in recipes.items():
+            with self.subTest(recipe=recipe):
+                alma = platform.startswith('alma')
+                linked = False
+                for path, module in matrix.recipe_modules(matrix.ROOT / recipe):
+                    if module['type'] == 'dnf' and alma:
+                        self.assertTrue(linked, path)
+                    for command in module.get('snippets', []):
+                        if 'ln -sT libdnf5 /var/cache/dnf' in command:
+                            self.assertEqual(module['type'], 'script', path)
+                            linked = True
+                        if {'dnf', 'dnf4', 'dnf5'}.intersection(command.split()):
+                            self.assertEqual(module['type'], 'script', path)
+                            self.assertNotIn('dnf clean', command, path)
+                            if alma and not linked:
+                                self.assertIn('--setopt=cachedir=/var/cache/libdnf5', command, path)
+                self.assertEqual(linked, alma)
+
     def test_alma_open_installs_the_cuda_driver_without_the_sdk(self):
         layer = matrix.ROOT / 'recipes/layers/alma/nvidia-open.yml'
         packages = [pkg for _, m in matrix.recipe_modules(layer) for pkg in matrix.rpm_packages(m)]

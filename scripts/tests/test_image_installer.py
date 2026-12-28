@@ -81,6 +81,8 @@ class InstallerEFI(unittest.TestCase):
 
     def test_build_wiring_and_interactive_configuration(self):
         containerfile = (ROOT / "installer/alma10-server/Containerfile").read_text()
+        install, = (line for line in containerfile.replace("\\\n", "").splitlines() if "dnf install" in line)
+        self.assertIn("--mount=type=cache,sharing=locked,dst=/var/cache/dnf,", install)
         self.assertIn("COPY installer/alma10-server/prepare-efi.sh", containerfile)
         self.assertIn("RUN bash /tmp/current-installer-prepare-efi.sh", containerfile)
         self.assertLess(containerfile.index("grub2-efi-x64-cdboot"),

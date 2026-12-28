@@ -1,15 +1,15 @@
 ---
 modules:
-  # Install the signed ARM Mesa package before the shared core requests it.
-  - type: containerfile
+  # ARM Mesa runs before the shared Alma core links the DNF 4 cache.
+  - type: script
     snippets:
       - >-
-        RUN set -eux;
+        set -eux;
         . /etc/os-release;
         test "$ID" = almalinux;
         test "${VERSION_ID%%.*}" = 9;
         case "$(uname -m)" in x86_64) exit 0 ;; aarch64) ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
-        dnf -y --setopt=install_weak_deps=False
+        dnf -y --setopt=cachedir=/var/cache/libdnf5 --setopt=install_weak_deps=False
         --repofrompath=current-alma-arm-devel,https://repo.almalinux.org/almalinux/9/devel/aarch64/os/
         --setopt=current-alma-arm-devel.includepkgs=mesa-vulkan-drivers
         --setopt=current-alma-arm-devel.gpgcheck=1
