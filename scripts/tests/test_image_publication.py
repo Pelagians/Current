@@ -11,6 +11,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -19,7 +21,7 @@ pub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pub)
 ENV = dict(GITHUB_SHA='a' * 40, GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='2',
            GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='stable', GITHUB_REF_TYPE='branch',
-           CURRENT_DEFAULT_BRANCH='stable', COSIGN_PRIVATE_KEY='fixture', CURRENT_PR_NUMBER='28')
+           COSIGN_PRIVATE_KEY='fixture', CURRENT_PR_NUMBER='28')
 
 
 class Publication(unittest.TestCase):
@@ -179,10 +181,14 @@ class Publication(unittest.TestCase):
                 pub.check_index(value, {'x86_64': digest}, ENV['GITHUB_SHA'])
 
     def test_pr_and_other_branches_cannot_publish_latest(self):
-        for changes, expected in (({'GITHUB_EVENT_NAME': 'pull_request'}, 'pr-28'),
-                                  ({'GITHUB_REF_NAME': 'codex/feature'}, 'br-codex_feature'),
-                                  ({'GITHUB_REF_TYPE': 'tag'}, 'sha-' + 'a' * 12)):
-            with patch.dict(os.environ, changes): self.assertEqual(pub.channel(), expected)
+        for changes, expected in (
+            ({'GITHUB_EVENT_NAME': 'pull_request'}, 'pr-28'),
+            ({'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'main'}, 'br-main'),
+            ({'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'codex/feature'}, 'br-codex_feature'),
+            ({'GITHUB_REF_TYPE': 'tag'}, 'sha-' + 'a' * 12),
+        ):
+            with patch.dict(os.environ, changes):
+                self.assertEqual(pub.channel(), expected)
         with patch.dict(os.environ, GITHUB_EVENT_NAME='pull_request'), patch.object(pub, 'run', self.fake_registry()), redirect_stdout(io.StringIO()):
             pub.publish(self.directory)
         targets = [tag for c in self.mutable_updates() for tag in self.tags(c)]
@@ -225,17 +231,20 @@ class Publication(unittest.TestCase):
 
     def test_package_transactions_run_only_on_the_intended_cpu(self):
         import subprocess
-        layers = ['alma9/arm-core', 'alma9/arm-cosmic', 'alma10/arm-gnome',
-                  'alma10/arm-cosmic', 'alma10/rocm', 'fedora/rocm']
-        for layer in layers:
+        for layer in ('alma9/core', 'alma10/core', 'fedora/core'):
+            modules = yaml.safe_load((ROOT / 'recipes/layers' / (layer + '.yml')).read_text())['modules']
+            snippet, = (s for m in modules if m.get('type') == 'script'
+                        for s in m.get('snippets', []) if 'uname -m' in s)
+            intended = 'aarch64' if layer == 'alma9/core' else 'x86_64'
+            if layer == 'alma9/core':
+                self.assertIn('mesa-vulkan-drivers', modules[0]['snippets'][0])
+                self.assertEqual(modules[1]['from-file'], 'layers/alma/core.yml')
             for arch in ('x86_64', 'aarch64', 'riscv64'):
                 with self.subTest(layer=layer, arch=arch), tempfile.TemporaryDirectory() as directory:
                     tmp = Path(directory)
                     os_release = tmp / 'os-release'
                     os_release.write_text('ID=almalinux\nVERSION_ID=' + ('9' if layer.startswith('alma9') else '10') + '\n')
-                    command = (ROOT / ('recipes/layers/' + layer + '.yml')).read_text().split('RUN ', 1)[1]
-                    if command.startswith('--mount='): command = command.split(' ', 1)[1]
-                    command = ' '.join(command.splitlines()).replace('/etc/os-release', str(os_release))
+                    command = ' '.join(snippet.splitlines()).replace('/etc/os-release', str(os_release))
                     for name, body in {'uname': 'printf "%s\\n" "$TEST_ARCH"',
                                        'dnf': 'printf "%s\\n" "$*" >> "$TEST_CALLS"',
                                        'rpm': ':', 'cp': ':'}.items():
@@ -243,33 +252,62 @@ class Publication(unittest.TestCase):
                     env = dict(os.environ, PATH=str(tmp) + ':' + os.environ['PATH'], TEST_ARCH=arch, TEST_CALLS=str(tmp / 'calls'))
                     result = subprocess.run(['bash', '-euc', command], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode == 0, arch != 'riscv64', result.stderr)
-                    intended = 'x86_64' if layer.endswith('/rocm') else 'aarch64'
                     self.assertEqual((tmp / 'calls').exists(), arch == intended)
-                    if arch == intended and layer.endswith('/rocm'):
+                    if arch == intended and layer == 'alma9/core':
                         args = (tmp / 'calls').read_text().split()
-                        self.assertLess(args.index('install'), args.index('--skip-broken'))
+                        self.assertIn('--setopt=cachedir=/var/cache/libdnf5', args)
+                        self.assertIn('--setopt=current-alma-arm-devel.includepkgs=mesa-vulkan-drivers', args)
+                        self.assertIn('--setopt=current-alma-arm-devel.gpgcheck=1', args)
+                        self.assertEqual(args[-2:], ['install', 'mesa-vulkan-drivers'])
+                    elif arch == intended:
+                        args = (tmp / 'calls').read_text().split()
+                        self.assertNotIn('--skip-broken', args)
+                        expected = (['clinfo', 'git', 'rocminfo', 'rocm-opencl-devel', 'rocm-smi']
+                                    if layer == 'fedora/core' else
+                                    ['clinfo', 'amd-smi-lib', 'rocminfo', 'rocm-opencl-devel', 'rocm-smi-lib'])
+                        self.assertCountEqual(args[args.index('install') + 1:], expected)
+                        failed = subprocess.run(['bash', '-ec', 'dnf() { return 1; }; ' + command],
+                                                env=env, capture_output=True)
+                        self.assertNotEqual(failed.returncode, 0)
 
-    def test_workflow_native_override_and_publication_gate(self):
-        native = (ROOT / '.github/workflows/build-architecture.yml').read_text()
-        # Assert the shared mapping and each caller, rather than requiring copies.
-        server = native.split('- name: Build Server image\n', 1)[1].split('\n      - ', 1)[0]
-        self.assertIn('with: &native_build_options\n', server)
-        for option in ('recipe: ${{ steps.prepare.outputs.recipe }}', 'skip_checkout: true',
-                       'build_opts: --platform ${{ matrix.platform }}',
-                       'cosign_private_key: ${{ secrets.SIGNING_SECRET }}',
-                       'registry_token: ${{ github.token }}', 'pr_event_number: ${{ github.event.number }}',
-                       'maximize_build_space: true'):
-            self.assertIn('          ' + option + '\n', server + '\n')
-        for name in ('Build Workstation image', 'Retry workstation image'):
-            step = native.split('- name: ' + name + '\n', 1)[1].split('\n      - ', 1)[0]
-            self.assertIn('uses: blue-build/github-action@v1.14\n', step)
-            self.assertIn('        with: *native_build_options\n', step + '\n')
-            if name == 'Retry workstation image':
-                self.assertIn("if: ${{ steps.build.outcome == 'failure' }}", step)
+    def test_native_build_retries_only_workstations_before_recording(self):
+        native = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())
+        job = native['jobs']['native-images']
+        self.assertFalse(job['strategy']['fail-fast'])
+        self.assertEqual(job['name'], '${{ matrix.role }} Images (${{ matrix.name }})')
+        steps = job['steps']
+        start = next(i for i, step in enumerate(steps) if step.get('id') == 'build')
+        verify, = (step for step in steps[:start] if step.get('name') == 'Verify pinned COSMIC repair bundle')
+        self.assertEqual(verify['if'], "${{ contains(matrix.name, '-cosmic') }}")
+        self.assertIn('cosign verify --key cosign.pub "$reference"', verify['run'])
+        build, wait, retry, record, upload = steps[start:]
+        self.assertEqual(build['uses'], 'blue-build/github-action@v1.14')
+        self.assertEqual(build['with'], {
+            'recipe': '${{ steps.prepare.outputs.recipe }}', 'skip_checkout': True,
+            'chunkah': True,
+            'build_opts': '--platform ${{ matrix.platform }}',
+            'cosign_private_key': '${{ secrets.SIGNING_SECRET }}',
+            'registry_token': '${{ github.token }}', 'pr_event_number': '${{ github.event.number }}',
+            'maximize_build_space': True,
+        })
+        self.assertEqual(build['continue-on-error'], "${{ matrix.role == 'Workstation' }}")
+        condition = "${{ matrix.role == 'Workstation' && steps.build.outcome == 'failure' }}"
+        self.assertEqual(wait['if'], condition)
+        self.assertEqual(wait['run'], 'sleep 30')
+        self.assertEqual(retry['if'], condition)
+        self.assertEqual(retry['uses'], build['uses'])
+        self.assertEqual(retry['with'], build['with'])
+        self.assertNotIn('continue-on-error', retry)
+        self.assertIn('publish-image-index.py record', record['run'])
+        self.assertEqual(upload['with']['name'], 'native-${{ inputs.architecture }}-${{ matrix.name }}')
+
+    def test_workflow_publication_gate(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertIn('  push:\n    branches: [stable]\n', workflow)
+        triggers = yaml.load(workflow, Loader=yaml.BaseLoader)['on']
+        self.assertEqual(triggers['pull_request']['paths-ignore'], ['**.md'])
+        self.assertIn('  workflow_dispatch:\n', workflow)
         self.assertIn('needs: [x64-images, arm64-images]', workflow)
-        self.assertIn('!inputs.installer_vm_only', workflow.split('  publish-indexes:', 1)[1].split('runs-on:', 1)[0])
-        self.assertIn('filters+=(--driver standard)', native)
         self.assertIn('pattern: native-*', workflow)
         self.assertIn('COSIGN_PASSWORD: ""', workflow)
         self.assertIn('publish-image-index.py publish', workflow)

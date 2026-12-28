@@ -1,9 +1,6 @@
 ---
 modules:
   # GNOME-specific workstation layer on top of `workstation-common`.
-  # Keep distro-specific GNOME drift in
-  # `recipes/layers/alma9/gnome.yml` and
-  # `recipes/layers/alma10/gnome.yml`.
   - type: dnf
     repos:
       cleanup: true
@@ -12,6 +9,7 @@ modules:
     install:
       install-weak-deps: false
       packages:
+        - NetworkManager-openconnect-gnome
         - gdm
         - gnome-calculator
         - gnome-color-manager
@@ -37,8 +35,51 @@ modules:
       - source: gnome/shared
         destination: /
 
-  - from-file: layers/shared/flatpak-gnome.yml
+  # Install the portal and packaged extensions after the icon COPR is removed.
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - gnome-keyring
+        - gnome-keyring-pam
+        - xdg-desktop-portal-gnome
+        - gnome-shell-extension-appindicator
+        - gnome-shell-extension-caffeine
+        - gnome-shell-extension-drive-menu
+        - gnome-shell-extension-just-perfection
+        - gnome-shell-extension-launch-new-instance
+        - gnome-shell-extension-screenshot-window-sizer
+        - gnome-shell-extension-user-theme
 
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eux;
+        test -x /usr/libexec/nm-openconnect-auth-dialog;
+        test -f /usr/lib64/NetworkManager/libnm-vpn-plugin-openconnect-editor.so;
+        rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring >/dev/null;
+        test -f /usr/share/xdg-desktop-portal/gnome-portals.conf;
+        grep -q '^default=gnome;gtk;' /usr/share/xdg-desktop-portal/gnome-portals.conf;
+        grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/gnome-portals.conf
+
+  - type: default-flatpaks
+    configurations:
+      - scope: system
+        notify: false
+        repo:
+          url: https://dl.flathub.org/repo/flathub.flatpakrepo
+          name: org-system
+          title: Flathub (system, managed)
+        install:
+          - com.mattjakeman.ExtensionManager
+          - org.gnome.Decibels
+          - org.gnome.FileRoller
+          - org.gnome.Loupe
+          - org.gnome.Papers
+          - org.gnome.Snapshot
+          - org.gnome.Showtime
+
+  # GNOME settings, Software integration and extensions.
   - type: bling
     install:
       - dconf-update-service
@@ -54,18 +95,6 @@ modules:
         "$plugin_dir/libgs_plugin_fedora-pkgdb-collections.so"
         /usr/share/applications/gnome-software-local-file-packagekit.desktop
         /usr/share/applications/gnome-software-local-file-fwupd.desktop
-
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - gnome-shell-extension-appindicator
-        - gnome-shell-extension-caffeine
-        - gnome-shell-extension-drive-menu
-        - gnome-shell-extension-just-perfection
-        - gnome-shell-extension-launch-new-instance
-        - gnome-shell-extension-screenshot-window-sizer
-        - gnome-shell-extension-user-theme
 
   - type: gnome-extensions
     install:

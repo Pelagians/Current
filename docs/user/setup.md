@@ -2,7 +2,7 @@
 
 The unified installer is under qualification. It installs a small Fedora-based
 bootstrap through graphical Anaconda; it does not install a full desktop at that
-stage. Existing image-specific installers remain available. See the
+stage. The [local Alma 10 installer](installer-iso.md) remains available. See the
 [build architecture and test limits](../maintainers/unified-installer.md).
 
 Discard older API 1 media. An Alma 9 test image removed the Fedora EFI

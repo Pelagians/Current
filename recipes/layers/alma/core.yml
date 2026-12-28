@@ -1,26 +1,24 @@
 ---
 modules:
+  # BlueBuild mounts libdnf5 for both DNF and script modules. Its final
+  # /var cleanup removes this build-only link for DNF 4.
+  - type: script
+    snippets:
+      - mountpoint -q /var/cache/libdnf5
+      - if [ -d /var/cache/dnf ]; then rmdir /var/cache/dnf; fi
+      - ln -sT libdnf5 /var/cache/dnf
+
   - from-file: layers/shared/bootupd-reader.yml
 
-  # Alma/RHEL-family repository setup required before shared/core.yml installs
-  # common core tools that come from EPEL/CRB on EL-derived images.
   - type: dnf
     install:
       packages:
+        - dnf-plugins-core
         - epel-release
 
-  - type: containerfile
+  - type: script
     snippets:
-      - RUN dnf -y config-manager --set-enabled crb
-
-  - type: dnf
-    remove:
-      packages:
-        - subscription-manager
-    install:
-      install-weak-deps: false
-      packages:
-        - dnf
+      - dnf -y config-manager --set-enabled crb
 
   - type: dnf
     repos:
@@ -36,6 +34,4 @@ modules:
           packages:
             - tofu
 
-  - type: containerfile
-    snippets:
-      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/install-helm.sh
+  - from-file: layers/shared/core-base.yml

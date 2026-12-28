@@ -1,5 +1,19 @@
 # Unified installer (draft qualification)
 
+## Integration with stable at `cb0632b4`
+
+The 32 destination recipes use the consolidated layers, native Chunkah builds
+and one matrix per architecture. Each includes setup, the shutdown initramfs
+link and the signing policy. Alma destinations and the Fedora 44 bootstrap
+use separate native bootupd build stages. The bootstrap uses the same offline
+unit checks for networking, SSH and the masked automatic update units.
+The [local Alma 10 build](../user/installer-iso.md) remains available after
+stable retired its dedicated CI workflow.
+
+The boot and rollback results below apply to the recorded revisions. Repeat
+the installed tests with matching ISO and destination receipts before
+qualifying the consolidated images.
+
 ## Secure Boot and ARM64 UEFI
 
 [Rebuilt media](https://github.com/Pelagians/Current/actions/runs/52157276030)
@@ -563,10 +577,10 @@ both showed the XFS unmount without a final device-mapper failure.
 
 For a full candidate run the existing current-builder workflow. To iterate on
 standard x86_64 destinations, dispatch it with `installer_vm_only=true`.
-That mode renders the server and workstation jobs with `--driver standard`.
-It uses the normal native signing and digest checks and skips ARM jobs and
-shared index publication. The normal push, schedule and PR paths still use
-the full inventory. Never use a partial run as publication evidence.
+The validation job applies `--driver standard` to the x86_64 matrix, covering
+both roles. It uses the normal native signing and digest checks and skips
+ARM jobs and shared index publication. Stable pushes, scheduled builds and
+normal PR builds use the full inventory. Never use a partial run as publication evidence.
 
 In the VM workflow use `iso_run` and `iso_revision` from the ISO build and
 `image_revision` from the native image build. For native branch runs, set the

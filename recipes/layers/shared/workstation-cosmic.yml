@@ -7,9 +7,10 @@ modules:
     install:
       install-weak-deps: false
       packages:
+        - NetworkManager-openconnect-gnome
+        - nm-connection-editor
         - iso-codes
         - cosmic-session
-        - xdg-desktop-portal-cosmic
         - cosmic-comp
         - cosmic-panel
         - cosmic-app-library
@@ -57,11 +58,13 @@ modules:
         - gvfs-nfs
         - pipewire-v4l2
         - inputplumber
+        - gnome-keyring
+        - gnome-keyring-pam
+        - xdg-desktop-portal-cosmic
 
-  - type: systemd
-    system:
-      enabled:
-        - cosmic-ext-storage-daemon.service
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/configure-units.sh enable cosmic-ext-storage-daemon.service
 
   # Data-only bundle: checked native RPMs, no build tools or source archives in
   # the installed image. ARM retains its native packages until separately tested.
@@ -70,6 +73,7 @@ modules:
       - >-
         RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro
         --mount=type=bind,from=ghcr.io/pelagians/current-cosmic-repairs@sha256:4692a6f22854a76e1e1e96f63bb8c2e0c7c36f4989fba63eb29f2b810aec2367,src=/,dst=/tmp/current-cosmic-repairs,ro
+        --mount=type=tmpfs,dst=/var/cache/libdnf5
         python3 /tmp/files/scripts/install-cosmic-repairs.py --image-build /tmp/current-cosmic-repairs
 
   - type: files
@@ -77,12 +81,51 @@ modules:
       - source: cosmic/shared
         destination: /
 
-  - from-file: layers/shared/flatpak-cosmic.yml
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eux;
+        command -v nm-connection-editor;
+        test -x /usr/libexec/nm-openconnect-auth-dialog;
+        test -f /usr/lib64/NetworkManager/libnm-vpn-plugin-openconnect-editor.so;
+        rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-cosmic xdg-desktop-portal-gtk gnome-keyring >/dev/null;
+        test -f /usr/share/xdg-desktop-portal/cosmic-portals.conf;
+        grep -q '^default=cosmic;gtk;' /usr/share/xdg-desktop-portal/cosmic-portals.conf;
+        grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/cosmic-portals.conf
 
   - type: script
     scripts:
       - cosmic-locale-compat.sh
 
+  - type: default-flatpaks
+    configurations:
+      - scope: system
+        notify: false
+        repo:
+          url: https://apt.pop-os.org/cosmic/cosmic.flatpakrepo
+          name: cosmic
+          title: COSMIC (system)
+
+      - scope: user
+        notify: false
+        repo:
+          url: https://apt.pop-os.org/cosmic/cosmic.flatpakrepo
+          name: cosmic
+          title: COSMIC (user)
+
+      - scope: system
+        notify: false
+        repo:
+          url: https://dl.flathub.org/repo/flathub.flatpakrepo
+          name: org-system
+          title: Flathub (system, managed)
+        install:
+          - dev.edfloreshz.Calculator
+          - io.github.cosmic_utils.camera
+          - org.gnome.FileRoller
+          - org.gnome.Papers
+
+  # Verify the installed desktop and login manager.
   - type: containerfile
     snippets:
       - >-
@@ -103,10 +146,3 @@ modules:
           find /usr/share/wayland-sessions -maxdepth 1 -type f -iname '*cosmic*.desktop' | grep -q .; \
           find /usr/lib /usr/lib64 -path '*/security/pam_gnome_keyring.so' -type f | grep -q .; \
           /usr/libexec/current-workstation-dm-apply --check cosmic
-      - >-
-        RUN set -eux;
-        mkdir -p /usr/share/current/manifests;
-        rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n'
-        | sort > /usr/share/current/manifests/cosmic-rpms.tsv;
-        grep -E '^(cosmic-|pop-launcher|xdg-desktop-portal-cosmic)'
-        /usr/share/current/manifests/cosmic-rpms.tsv

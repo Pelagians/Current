@@ -3,4 +3,6 @@ modules:
   - type: containerfile
     snippets:
       - ARG CURRENT_NVIDIA_VARIANT=580
-  - from-file: layers/fedora/nvidia-akmod.yml
+  - type: script
+    snippets:
+      - bash /tmp/files/scripts/fedora-nvidia-build.sh driver

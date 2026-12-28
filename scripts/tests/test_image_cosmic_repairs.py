@@ -45,7 +45,7 @@ class NativeRepairs(unittest.TestCase):
         self.assertLess(layer.index('install-cosmic-repairs.py --image-build'),
                         layer.index('      - source: cosmic/shared'))
         self.assertLess(layer.index('      - source: cosmic/shared'),
-                        layer.index('from-file: layers/shared/flatpak-cosmic.yml'))
+                        layer.index("grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;'"))
 
     def test_native_installation_checks_all_inputs_before_dnf_and_preserves_arm(self):
         with patch.object(installer, 'rpm', return_value='aarch64'), patch.object(installer.subprocess, 'run') as command:

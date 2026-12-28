@@ -3,7 +3,7 @@
 The experimental [unified installer](setup.md) instead installs a minimal bootstrap
 and selects the final image after first boot. Its [native build instructions and
 qualification gates](../maintainers/unified-installer.md) are separate from the
-existing Alma workflow below.
+local Alma 10 build below.
 
 The Current Alma 10 installer installs a published bootc payload through Anaconda.
 
@@ -51,9 +51,8 @@ output/installer/alma10-server/
 ```
 
 The builder currently writes `bootiso/install.iso` and `bootiso/install.iso.sha256`
-under that directory. CI uploads both files, including nested output directories.
-After downloading, run `sha256sum -c install.iso.sha256` from the directory
-containing the ISO.
+under that directory. Run `sha256sum -c install.iso.sha256` from the directory
+containing the ISO. The standalone Alma 10 CI workflow has been retired.
 
 ## Override the installer config
 

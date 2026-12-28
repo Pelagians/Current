@@ -7,7 +7,7 @@ These are the intentional lane differences that remain between the Alma distro l
 - provides standard and NVIDIA open server/GNOME/COSMIC/KDE candidates on x64 and ARM
 - retains the proprietary NVIDIA 580 compatibility lane on x64
 - ARM has no equivalent prebuilt proprietary R580 module-stream contract
-- pins version 9 for standard and open recipes and for KDE R580
+- pins version 9 for all recipes
 
 The internal layer file now matches the public lane naming: `recipes/layers/alma9/nvidia-580.yml`.
 
@@ -21,7 +21,7 @@ The internal layer file now matches the public lane naming: `recipes/layers/alma
 ## Shared across both Alma lanes
 
 - workstation remains available with GNOME, COSMIC and KDE Plasma
-- Alma-family repository setup, including EPEL/CRB enablement and subscription-manager cleanup, belongs in `recipes/layers/alma/core.yml`
+- Alma-family repository setup, including EPEL, CRB and upstream OpenTofu, belongs in `recipes/layers/alma/core.yml`
 - shared k3s, Ceph host, Cockpit, Podman, Vulkan, and base runtime support stay in the shared contracts where possible
 - Alma-version ROCm userspace drift stays in the matching Alma version layer
 
@@ -35,7 +35,7 @@ requiring `cosmic-icon-theme >= 1.9.0`, but contained no icon-theme package.
 See [the failed run](https://github.com/Pelagians/Current/actions/runs/39396476017).
 The full dependency probe also found that `cosmic-wallpapers` is absent.
 
-`alma9/cosmic-assets.yml` runs before the Alma COSMIC consumers. It installs only
+On EL9, `files/scripts/alma-cosmic.sh` installs only
 `cosmic-icon-theme.noarch` and `cosmic-wallpapers.noarch` from the same publisher's
 [EL10 repository](https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-aarch64/),
 using a transaction-local repository restricted to those two package names by
@@ -49,9 +49,9 @@ and `/usr/share/licenses/`; wallpaper paths are under `/usr/share/backgrounds/co
 and `/usr/share/licenses/`. Neither package has package scriptlets or native
 executable/library payload. The icon theme's ordinary dependency is
 `pop-icon-theme`, resolved from the native EL9 COSMIC repository; wallpapers
-require only RPM capabilities. The asset step enables that EL9 repository before
-its transaction, because the ordinary Alma COSMIC layer runs later. Qualification
-must begin without that repository already configured to catch ordering failures.
+require only RPM capabilities. The script enables the EL9 repository before
+the asset transaction. Qualification must begin without that repository already
+configured to catch ordering failures.
 
 Build checks require both packages to be noarch, reject package scriptlets and
 payload paths outside the data directories, and require an installed icon theme
@@ -59,9 +59,9 @@ satisfying the EL9 consumers' minimum version. Signature and contract failures
 fail the build. This exception permits those assets, not EL10 desktop libraries
 or programs.
 
-Remove this layer, script and recipe includes once both EL9 CPU repositories
+Remove the asset transaction once both EL9 CPU repositories
 publish signed compatible assets and the complete EL9 COSMIC transaction
-resolves without the supplemental source. Update the matrix graph and isolated
+resolves without the supplemental source. Update the isolated
 source/signature/version regressions when retiring the exception.
 
 Local qualification installed both signed RPMs in a disposable native Alma 9 ARM

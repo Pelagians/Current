@@ -1,17 +1,5 @@
 ---
 modules:
-  # util-linux/flock comes from shared/core-base.yml.
-  # Shared Flatpak base for desktop-capable workstation images.
-  - from-file: layers/shared/flatpak-cleanup.yml
-
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - flatpak
-        - flatpak-selinux
-        - xdg-desktop-portal
-
   - type: files
     files:
       - source: flatpak/base
@@ -40,6 +28,7 @@ modules:
           # Common shared app baseline. Runtime dependencies are installed by
           # Flatpak, including hardware-appropriate runtime extensions.
           - com.github.marhkb.Pods
+          - com.github.tchx84.Flatseal
           - io.github.dvlv.boxbuddyrs
           - io.github.flattool.Warehouse
           - it.mijorus.gearlever

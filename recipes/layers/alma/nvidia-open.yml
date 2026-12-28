@@ -1,0 +1,15 @@
+modules:
+  - from-file: layers/alma/nvidia-common.yml
+  - from-file: layers/shared/nvidia-open-common.yml
+
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - nvidia-open-kmod
+        - nvidia-driver
+        - nvidia-driver-cuda
+
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/verify-nvidia-module.sh open

@@ -50,16 +50,13 @@ modules:
         destination: /usr/share/current/image-matrix.tsv
       - source: justfiles/usr/local/bin/current
         destination: /usr/local/bin/current
-  - type: systemd
-    system:
-      enabled:
-        - NetworkManager.service
-        - sshd.service
-      masked:
-        - bootc-fetch-apply-updates.service
-        - bootc-fetch-apply-updates.timer
   - type: containerfile
     snippets:
+      - >-
+        RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro
+        set -eu; cd /tmp/files/scripts;
+        bash configure-units.sh enable NetworkManager.service sshd.service;
+        bash configure-units.sh mask bootc-fetch-apply-updates.service bootc-fetch-apply-updates.timer
       # Vendor default only: do not persist a bootstrap default.target in /etc.
       - RUN rm -f /etc/systemd/system/default.target && ln -sfn multi-user.target /usr/lib/systemd/system/default.target
   - from-file: layers/shared/initramfs.yml

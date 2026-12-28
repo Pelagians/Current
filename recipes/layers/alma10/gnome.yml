@@ -1,7 +1,0 @@
-modules:
-  # Alma 10 GNOME-only dconf overrides live under `gnome/alma10/`
-  # so shell-version-specific settings stay separate from the shared GNOME baseline.
-  - type: files
-    files:
-      - source: gnome/alma10
-        destination: /

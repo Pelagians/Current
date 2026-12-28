@@ -1,6 +1,6 @@
 #!/bin/sh
 # Use only vendor Python modules, including after sudo.
-exec /usr/bin/python3 -I -c '
+exec /usr/bin/python3 -I -B -c '
 import sys
 sys.path.insert(0, "/usr/lib")
 from current_setup.rebase import main

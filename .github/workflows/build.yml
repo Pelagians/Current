@@ -4,9 +4,13 @@ on:
   schedule:
     - cron: "00 06 * * *"
   push:
+    branches: [stable]
+    tags: ["**"]
     paths-ignore:
       - "**.md"
   pull_request:
+    paths-ignore:
+      - "**.md"
   workflow_dispatch:
     inputs:
       installer_vm_only:
@@ -38,41 +42,36 @@ jobs:
       seed_run: ${{ inputs.cosmic_repairs_seed_run }}
     secrets: inherit
 
-  validate-runtime-artifacts:
-    name: Validate runtime artifacts
+  validate:
+    name: Validate and prepare image matrices
     runs-on: ubuntu-latest
+    outputs:
+      amd64: ${{ steps.render.outputs.amd64 }}
+      arm64: ${{ steps.render.outputs.arm64 }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check runtime scripts, templates, and units
+      - name: Validate runtime artifacts
+        run: bash scripts/validate-runtime-artifacts.sh
+      - name: Validate image matrix
+        run: bash scripts/validate-image-matrix.sh
+      - name: Render AMD64 and ARM64 image matrices
+        id: render
+        env:
+          INSTALLER_VM_ONLY: ${{ inputs.installer_vm_only || false }}
         run: |
           set -euo pipefail
-          bash ./scripts/validate-runtime-artifacts.sh
-
-  validate-image-matrix:
-    name: Validate image matrix
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check supported and unsupported recipe combinations
-        run: |
-          set -euo pipefail
-          bash ./scripts/validate-image-matrix.sh
-
-  validate-alma9-nvidia-580:
-    name: Validate Alma 9 NVIDIA 580
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Verify Alma 9 NVIDIA 580 lane
-        run: python3 ./scripts/verify_alma9_nvidia_580.py
+          filters=()
+          if [[ "$INSTALLER_VM_ONLY" == true ]]; then
+            filters+=(--driver standard)
+          fi
+          amd64="$(python3 scripts/render-image-matrix.py gha --architecture x86_64 "${filters[@]}")"
+          arm64="$(python3 scripts/render-image-matrix.py gha --architecture aarch64)"
+          printf 'amd64=%s\narm64=%s\n' "$amd64" "$arm64" >> "$GITHUB_OUTPUT"
 
   x64-images:
     name: X64 images
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.cosmic_repairs_only) }}
-    needs:
-      - validate-runtime-artifacts
-      - validate-image-matrix
-      - validate-alma9-nvidia-580
+    if: ${{ !inputs.cosmic_repairs_only }}
+    needs: validate
     permissions:
       contents: read
       packages: write
@@ -80,17 +79,14 @@ jobs:
     uses: ./.github/workflows/build-architecture.yml
     with:
       architecture: x86_64
+      images: ${{ needs.validate.outputs.amd64 }}
       runner: ubuntu-latest
-      installer_vm_only: ${{ inputs.installer_vm_only || false }}
     secrets: inherit
 
   arm64-images:
     name: ARM64 images
-    if: ${{ !inputs.installer_vm_only && !(github.event_name == 'workflow_dispatch' && inputs.cosmic_repairs_only) }}
-    needs:
-      - validate-runtime-artifacts
-      - validate-image-matrix
-      - validate-alma9-nvidia-580
+    if: ${{ !inputs.installer_vm_only && !inputs.cosmic_repairs_only }}
+    needs: validate
     permissions:
       contents: read
       packages: write
@@ -98,19 +94,19 @@ jobs:
     uses: ./.github/workflows/build-architecture.yml
     with:
       architecture: aarch64
+      images: ${{ needs.validate.outputs.arm64 }}
       runner: ubuntu-24.04-arm
     secrets: inherit
 
   publish-indexes:
     name: Publish verified multi-architecture indexes
     needs: [x64-images, arm64-images]
-    if: ${{ !inputs.installer_vm_only && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !inputs.installer_vm_only && !inputs.cosmic_repairs_only && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     env:
-      CURRENT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       CURRENT_PR_NUMBER: ${{ github.event.number }}
       COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
       COSIGN_PASSWORD: ""

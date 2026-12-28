@@ -6,3 +6,5 @@ modules:
     files:
       - source: cosmic/fedora
         destination: /
+
+  - from-file: layers/shared/workstation-cosmic.yml

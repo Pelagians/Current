@@ -2,23 +2,16 @@
 name: alma9-gnome-nvidia-580
 description: Current AlmaLinux 9 GNOME workstation image for the NVIDIA 580 lane.
 base-image: quay.io/almalinuxorg/almalinux-bootc
-image-version: latest
+image-version: 9
 platforms:
   - linux/amd64
 stages:
   - from-file: layers/alma9/bootupd-builder.yml
 modules:
-  - from-file: layers/shared/core-base.yml
-  - from-file: layers/alma/core.yml
-  - from-file: layers/shared/core.yml
   - from-file: layers/alma9/core.yml
   - from-file: layers/alma9/nvidia-580.yml
-  - from-file: layers/shared/flatpak-base.yml
-  - from-file: layers/shared/workstation-common.yml
   - from-file: layers/alma9/workstation.yml
-  - from-file: layers/shared/workstation-gnome.yml
   - from-file: layers/alma9/gnome.yml
-  - from-file: layers/shared/nvidia-workstation.yml
-  - from-file: layers/alma9/nvidia-workstation.yml
+  - from-file: layers/alma/nvidia-workstation.yml
   - from-file: layers/shared/initramfs.yml
   - from-file: layers/shared/signing.yml

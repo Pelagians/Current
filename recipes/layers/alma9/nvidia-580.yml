@@ -1,9 +1,13 @@
 modules:
-  - from-file: layers/shared/nvidia-common.yml
+  - from-file: layers/alma/nvidia-common.yml
 
-  - type: containerfile
+  - type: script
     snippets:
-      - RUN dnf -y module reset nvidia-driver
-      - RUN dnf -y module enable nvidia-driver:580
+      - dnf -y module reset nvidia-driver
+      - dnf -y module enable nvidia-driver:580
       - >-
-        RUN dnf -y install           --exclude='kernel-debug*'           --exclude='kernel-debug-core*'           --exclude='kernel-debug-modules*'           --exclude='kernel-debug-modules-extra*'           nvidia-driver nvidia-driver-cuda cuda-toolkit-12-6
+        dnf -y install
+        --exclude="kernel-debug*" --exclude="kernel-debug-core*"
+        --exclude="kernel-debug-modules*" --exclude="kernel-debug-modules-extra*"
+        nvidia-driver nvidia-driver-cuda
+      - bash /tmp/files/scripts/verify-nvidia-module.sh 580

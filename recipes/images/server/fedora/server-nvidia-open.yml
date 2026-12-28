@@ -8,11 +8,8 @@ platforms:
   - linux/amd64
   - linux/arm64
 modules:
-  - from-file: layers/shared/core-base.yml
-  - from-file: layers/shared/core.yml
   - from-file: layers/fedora/core.yml
   - from-file: layers/fedora/nvidia-open.yml
-  - from-file: layers/fedora/rocm.yml
-  - from-file: layers/features/ceph-host.yml
+  - from-file: layers/shared/server.yml
   - from-file: layers/shared/initramfs.yml
   - from-file: layers/shared/signing.yml

@@ -8,14 +8,10 @@ Start with the [maintainer map](docs/maintainers/README.md) to find the owner of
 
 Before changing a layer, decide which role and tier should own that behavior.
 
-- shared low-level base behavior belongs in `recipes/layers/shared/core-base.yml`
-- shared cross-distro core tooling belongs in `recipes/layers/shared/core.yml`
-- shared Cockpit / Ceph / k3s / PCP / Tailscale behavior belongs in `recipes/layers/features/*.yml`
-- shared system policy belongs in `recipes/layers/shared/system-policy.yml`
-- workstation behavior belongs in `workstation-common` plus explicit workstation sublayers
-- workstation app governance belongs in the Flatpak layers under `recipes/layers/shared/flatpak-*.yml`
+- shared packages, Cockpit, Ceph settings, k3s, PCP, Tailscale and system policy belong in `recipes/layers/shared/core-base.yml`
+- workstation behavior belongs in `workstation-common`
+- workstation app governance belongs in `recipes/layers/shared/flatpak-base.yml` and the desktop layers
 - distro-family or distro-version drift belongs under `recipes/layers/alma/`, `recipes/layers/alma9/`, `recipes/layers/alma10/`, or `recipes/layers/fedora/`
-- optional capabilities belong under `recipes/layers/features/`
 
 ## Keep public and maintainer docs in sync
 
@@ -43,12 +39,6 @@ Typical local checks:
 git diff --check
 bash ./scripts/validate-runtime-artifacts.sh
 bash ./scripts/validate-image-matrix.sh
-```
-
-If you touch Alma 9 NVIDIA legacy logic and have the tooling available:
-
-```bash
-python3 ./scripts/verify_alma9_nvidia_580.py
 ```
 
 More detail lives in [docs/maintainers/validation.md](docs/maintainers/validation.md).

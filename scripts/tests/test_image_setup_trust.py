@@ -24,6 +24,7 @@ class SetupTrust(unittest.TestCase):
                 initramfs = ROOT / 'recipes/layers/shared/initramfs.yml'
                 self.assertEqual(graph.count(initramfs), 1)
                 self.assertEqual(graph[-2:], [initramfs, signing])
+                self.assertEqual(graph.count(ROOT / 'recipes/layers/shared/setup.yml'), 1)
         source = signing.read_text()
         self.assertLess(source.index('type: signing'), source.index('setup-trust-policy.sh'))
 

@@ -17,9 +17,11 @@ for (const wheel of [false,true]) for (const local of [false,true]) for (const a
  for (const suffix of [...actions,'appstream-update','metadata-update']) {
   const action={id:'org.freedesktop.Flatpak.'+suffix};
   const metadata=['appstream-update','metadata-update'].includes(suffix);
-  const expected = suffix === 'override-parental-controls-update' ? Result.NOT_HANDLED :
-      metadata && local && active ? Result.YES : wheel ? Result.AUTH_ADMIN : Result.NO;
-  assert.equal(rules[0](action,subject), expected, action.id);
+  // Only the update override defers to upstream. The regular override stays privileged.
+  let expected = wheel ? Result.AUTH_ADMIN : Result.NO;
+  if (suffix === 'override-parental-controls-update') expected = Result.NOT_HANDLED;
+  if (metadata && local && active) expected = Result.YES;
+  assert.strictEqual(rules[0](action,subject), expected, `${action.id} wheel=${wheel} local=${local} active=${active}`);
   assert.equal(JSON.stringify(admins[0](action,subject)), '["unix-group:wheel"]');
  }
  assert.equal(rules[0]({id:'org.freedesktop.login1.reboot'},subject),undefined);

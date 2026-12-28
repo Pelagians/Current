@@ -1,8 +1,18 @@
 ---
 modules:
+  - from-file: layers/alma/core.yml
+
   - type: dnf
     install:
       install-weak-deps: false
       packages:
-        - plocate
         - just
+
+  # Only x86_64 has the complete ROCm package set.
+  - type: script
+    snippets:
+      - >-
+        set -eux;
+        case "$(uname -m)" in x86_64) ;; aarch64) exit 0 ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
+        cp /tmp/files/dnf/rocm.repo /etc/yum.repos.d/rocm.repo; rpm --import https://repo.radeon.com/rocm/rocm.gpg.key;
+        dnf -y --setopt=install_weak_deps=False install clinfo amd-smi-lib rocminfo rocm-opencl-devel rocm-smi-lib

@@ -1,14 +1,10 @@
 modules:
   # Cross-distro core baseline shared by every supported Current image.
-  - type: os-release-meta
-    source: local
-
   - type: dnf
     install:
       install-weak-deps: false
       packages:
         - lshw
-        - dnf-plugins-core
         - audit
         - rpm-plugin-audit
         - basesystem
@@ -85,6 +81,24 @@ modules:
         - socat
         - ebtables
         - ethtool
+        - pcp
+        - gcc
+        - zstd
+        - fastfetch
+        - fzf
+        - distrobox
+        - podman-compose
+        - cockpit
+        - cockpit-ostree
+        - cockpit-files
+        - cockpit-storaged
+        - cockpit-podman
+        - helm
+        - /usr/bin/locate
+
+  - type: script
+    scripts:
+      - distrobox-helper-links.sh
 
   - type: files
     files:
@@ -94,24 +108,63 @@ modules:
         destination: /
       - source: base/branding
         destination: /
+      - source: k3s/shared
+        destination: /
 
   - from-file: layers/shared/setup.yml
 
-  - from-file: layers/features/k3s.yml
-  - from-file: layers/features/pcp.yml
-  - from-file: layers/features/tailscale.yml
-  - from-file: layers/shared/system-policy.yml
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/install-k3s.sh
 
+  - type: script
+    snippets:
+      - >-
+        set -eux;
+        . /etc/os-release;
+        case "$ID" in
+        almalinux) channel="rhel/${VERSION_ID%%.*}" ;;
+        fedora) channel=fedora ;;
+        *) echo "Unsupported Tailscale distribution: $ID" >&2; exit 1 ;;
+        esac;
+        curl -fsSL "https://pkgs.tailscale.com/stable/$channel/tailscale.repo" -o /etc/yum.repos.d/tailscale.repo;
+        sed -i "s/^enabled=1$/enabled=0/" /etc/yum.repos.d/tailscale.repo;
+        dnf -y --enablerepo tailscale-stable install tailscale
+      - >-
+        set -eux;
+        getent group video >/dev/null 2>&1 || groupadd --system video;
+        getent group render >/dev/null 2>&1 || groupadd --system render;
+        ldconfig
+
+  - type: kargs
+    kargs:
+      - iommu=pt
+      - transparent_hugepage=madvise
+      - radeon.si_support=0
+      - amdgpu.si_support=1
+      - radeon.cik_support=0
+      - amdgpu.cik_support=1
+
+  # Administrators choose the k3s role and enroll Tailscale at runtime.
   - type: containerfile
     snippets:
       - >-
-        RUN export ORIGINAL_NAME=$(grep -oP '^NAME="\K[^"]*' /etc/os-release) &&
-        export VERSION_ID=$(grep -oP '^VERSION_ID="?\K[^"\n]*' /etc/os-release) &&
-        export ORIGINAL_PRETTY=$(grep -oP '^PRETTY_NAME="\K[^"]*' /etc/os-release) &&
-        sed -i "s/^NAME=.*/NAME=\"Current ${ORIGINAL_NAME} ${VERSION_ID}\"/" /etc/os-release &&
-        sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Current ${ORIGINAL_PRETTY}\"/" /etc/os-release &&
-        sed -i "s/^VENDOR_NAME=.*/VENDOR_NAME=\"Pelagian Current\"/" /etc/os-release &&
-        sed -i "s/^NAME=.*/NAME=\"Current ${ORIGINAL_NAME} ${VERSION_ID}\"/" /usr/lib/os-release &&
-        sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Current ${ORIGINAL_PRETTY}\"/" /usr/lib/os-release &&
-        sed -i "s/^VENDOR_NAME=.*/VENDOR_NAME=\"Pelagian Current\"/" /usr/lib/os-release &&
-        echo "UPSTREAM_OS=\"${ORIGINAL_PRETTY}\"" >> /etc/os-release
+        RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro
+        set -eu; cd /tmp/files/scripts;
+        bash configure-units.sh enable pmcd.service pmlogger.service tailscaled.service;
+        bash configure-units.sh disable k3s.service k3s-agent.service;
+        bash configure-units.sh mask rpm-ostree-countme.service rpm-ostree-countme.timer
+        akmods-keygen@akmods-keygen.service bootc-fetch-apply-updates.service bootc-fetch-apply-updates.timer
+
+  # Boot entries also read /usr/lib/os-release.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN set -eu;
+        . /etc/os-release;
+        sed -i
+        -e "s/^NAME=.*/NAME=\"Current $NAME $VERSION_ID\"/"
+        -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Current $PRETTY_NAME\"/"
+        -e 's/^VENDOR_NAME=.*/VENDOR_NAME="Pelagian Current"/'
+        /etc/os-release /usr/lib/os-release;
+        printf 'UPSTREAM_OS="%s"\n' "$PRETTY_NAME" >> /etc/os-release

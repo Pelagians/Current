@@ -10,16 +10,8 @@ platforms:
 stages:
   - from-file: layers/alma10/bootupd-builder.yml
 modules:
-  - from-file: layers/shared/core-base.yml
-  - from-file: layers/alma/core.yml
-  - from-file: layers/shared/core.yml
   - from-file: layers/alma10/core.yml
-  - from-file: layers/alma10/rocm.yml
-  - from-file: layers/shared/flatpak-base.yml
-  - from-file: layers/shared/workstation-common.yml
-  - from-file: layers/alma10/workstation.yml
-  - from-file: layers/alma10/arm-cosmic.yml
+  - from-file: layers/shared/workstation-modern.yml
   - from-file: layers/alma/cosmic.yml
-  - from-file: layers/shared/workstation-cosmic.yml
   - from-file: layers/shared/initramfs.yml
   - from-file: layers/shared/signing.yml

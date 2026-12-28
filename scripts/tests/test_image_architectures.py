@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Verify architecture filtering and the actual rebase shell with safe stubs."""
+"""Verify architecture filtering and the installed rebase picker with safe stubs."""
 import csv
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +9,8 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+import yaml
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,27 +42,55 @@ class Architectures(unittest.TestCase):
         self.assertEqual(lanes('kde'), lanes('gnome'))
         self.assertEqual(lanes('kde'), lanes('cosmic'))
 
+    def render_matrices(self, producer, vm_only):
+        render = next(step for step in producer['steps'] if step.get('id') == 'render')
+        self.assertEqual(render['env']['INSTALLER_VM_ONLY'], '${{ inputs.installer_vm_only || false }}')
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'output'
+            subprocess.run(['bash', '-ec', render['run']], cwd=ROOT, check=True,
+                           env=dict(os.environ, GITHUB_OUTPUT=str(output), INSTALLER_VM_ONLY=vm_only))
+            return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
     def test_ci_rendering_requires_architecture_and_filters_roles(self):
-        import json
-        for arch, job, count in [('aarch64', 'server-images', 7), ('aarch64', 'workstation-images', 21),
-                                 ('x86_64', 'server-images', 8), ('x86_64', 'workstation-images', 24)]:
-            result = subprocess.run(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
-                                     'gha', '--architecture', arch, job], capture_output=True, text=True, check=True)
-            rows = json.loads(result.stdout)
-            self.assertEqual(len(rows), count)
-            self.assertTrue(all(r['platform'] == ('linux/arm64' if arch == 'aarch64' else 'linux/amd64') for r in rows))
-        result = subprocess.run(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
-                                 'gha', 'server-images'], capture_output=True)
+        jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
+        producer = jobs['validate']
+        matrices = self.render_matrices(producer, 'false')
+        self.assertEqual(set(matrices), {'amd64', 'arm64'})
+
+        native = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())['jobs']['native-images']
+        self.assertEqual(native['runs-on'], '${{ inputs.runner }}')
+        self.assertEqual(native['strategy']['matrix']['include'], '${{ fromJSON(inputs.images) }}')
+        cli = [sys.executable, str(ROOT / 'scripts/render-image-matrix.py'), 'gha']
+        for job, arch, cpu, runner in (
+            ('x64-images', 'x86_64', 'amd64', 'ubuntu-latest'),
+            ('arm64-images', 'aarch64', 'arm64', 'ubuntu-24.04-arm'),
+        ):
+            self.assertEqual(producer['outputs'][cpu], '${{ steps.render.outputs.' + cpu + ' }}')
+            self.assertEqual(jobs[job]['needs'], 'validate')
+            self.assertEqual(jobs[job]['uses'], './.github/workflows/build-architecture.yml')
+            self.assertEqual(jobs[job]['with'], {
+                'architecture': arch, 'runner': runner, 'images': '${{ needs.validate.outputs.' + cpu + ' }}',
+            })
+            rows = json.loads(matrices[cpu])
+            self.assertCountEqual(
+                [(r['name'], r['role'], r['platform'], r['recipe']) for r in rows],
+                [(r['image'], r['role'].title(), 'linux/' + cpu, matrix.recipe_ref(r['recipe']))
+                 for r in matrix.load_rows() if r['architecture'] == arch])
+            for role in ('Server', 'Workstation'):
+                filtered = json.loads(subprocess.check_output([*cli, '--architecture', arch, role.lower() + '-images']))
+                self.assertEqual(filtered, [r for r in rows if r['role'] == role])
+        result = subprocess.run(cli, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
     def test_vm_builds_cover_only_native_standard_targets(self):
-        import json
-        for job in ('server-images', 'workstation-images'):
-            rendered = subprocess.check_output(['python3', str(ROOT / 'scripts/render-image-matrix.py'),
-                                                'gha', '--architecture', 'x86_64', job, '--driver', 'standard'])
-            self.assertEqual({item['name'] for item in json.loads(rendered)},
-                             {row['image'] for row in matrix.load_rows()
-                              if row['architecture'] == 'x86_64' and row['driver'] == 'standard' and row['job'] == job})
+        jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
+        matrices = self.render_matrices(jobs['validate'], 'true')
+        self.assertCountEqual([item['name'] for item in json.loads(matrices['amd64'])],
+                              [row['image'] for row in matrix.load_rows()
+                               if row['architecture'] == 'x86_64' and row['driver'] == 'standard'])
+        self.assertEqual(jobs['x64-images']['if'], '${{ !inputs.cosmic_repairs_only }}')
+        for job in ('arm64-images', 'publish-indexes'):
+            self.assertIn('!inputs.installer_vm_only && !inputs.cosmic_repairs_only', jobs[job]['if'])
 
     def test_rejects_unknown_architecture_and_unqualified_arm_driver(self):
         for changes in ({'architecture': 'riscv64'},
@@ -195,40 +226,6 @@ raise SystemExit(main())""")
                     self.run_picker(arch, gpu=gpu, driver=driver)
             self.run_picker(arch, gpu='1b80', selected_image='fedora-kde-nvidia-open', expected_success=False)
             self.run_picker(arch, selected_image='fedora-kde-nvidia-580', expected_success=False)
-
-    def test_cuda_repo_maps_native_arm_to_sbsa(self):
-        layer = (ROOT / 'recipes/layers/shared/nvidia-cuda.yml').read_text()
-        snippet = layer.split('RUN ', 1)[1]
-        for arch in ('x86_64', 'aarch64', 'riscv64'):
-            for major in ('9', '10'):
-                with self.subTest(arch=arch, major=major), tempfile.TemporaryDirectory() as directory:
-                    tmp = Path(directory)
-                    marker = tmp / 'os-release-meta.env'
-                    marker.write_text('EL_MAJOR=' + major + '\n')
-                    for name, content in {
-                        'uname': 'printf "%s\\n" "$TEST_ARCH"\n',
-                        'curl': 'printf "%s\\n" "$*" >> "$TEST_DIR/calls"\n',
-                        'dnf': 'printf "%s\\n" "$*" >> "$TEST_DIR/calls"\n'
-                               'if [[ "$*" == "config-manager --help" && "$TEST_MAJOR" == 9 ]]; then printf "%s\\n" --set-disabled; fi\n',
-                    }.items():
-                        script = tmp / name
-                        script.write_text('#!/bin/bash\n' + content)
-                        script.chmod(0o755)
-                    env = dict(os.environ, TEST_ARCH=arch, TEST_MAJOR=major, TEST_DIR=str(tmp),
-                               PATH=str(tmp) + ':' + os.environ['PATH'])
-                    command = snippet.replace('/usr/share/current/os-release-meta.env', str(marker))
-                    result = subprocess.run(['bash', '-euc', command], env=env, text=True, capture_output=True)
-                    if arch == 'riscv64':
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse((tmp / 'calls').exists())
-                    else:
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        cuda_arch = 'sbsa' if arch == 'aarch64' else 'x86_64'
-                        calls = (tmp / 'calls').read_text()
-                        self.assertIn(f'/rhel{major}/{cuda_arch}/cuda-rhel{major}.repo', calls)
-                        expected = f'--set-disabled cuda-rhel{major}-{cuda_arch}' if major == '9' else f'cuda-rhel{major}-{cuda_arch}.enabled=0'
-                        self.assertIn(expected, calls)
-
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

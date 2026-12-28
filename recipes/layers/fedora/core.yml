@@ -1,5 +1,5 @@
 modules:
-  # Fedora distro delta layered after shared/core.yml.
+  - from-file: layers/shared/core-base.yml
 
   - type: files
     files:
@@ -14,11 +14,13 @@ modules:
         # The Fedora bootc base includes Avahi even in the server lane.
         - nss-mdns
         - just
-        - plocate
-
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
         - opentofu
-        - helm
+
+  # Resolve ROCm first so NVIDIA can use the same OpenCL loader.
+  # HIP previously pulled in Git on x64 servers.
+  - type: script
+    snippets:
+      - >-
+        set -eux;
+        case "$(uname -m)" in x86_64) ;; aarch64) exit 0 ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
+        dnf -y --setopt=install_weak_deps=False install clinfo git rocminfo rocm-opencl-devel rocm-smi

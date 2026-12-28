@@ -1,5 +1,7 @@
 ---
 modules:
+  - from-file: layers/shared/workstation-common.yml
+
   - type: files
     files:
       - source: workstation/alma9
@@ -9,9 +11,7 @@ modules:
     install:
       install-weak-deps: false
       packages:
-        - almalinux-release
         - google-noto-cjk-fonts-common
         - google-noto-fonts-common
         - libva-utils
-        - systemd-oomd
         - xorg-x11-utils
