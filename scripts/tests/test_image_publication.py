@@ -238,7 +238,7 @@ class Publication(unittest.TestCase):
             intended = 'aarch64' if layer == 'alma9/core' else 'x86_64'
             if layer == 'alma9/core':
                 self.assertIn('mesa-vulkan-drivers', modules[0]['snippets'][0])
-                self.assertEqual(modules[1]['from-file'], 'layers/shared/core-base.yml')
+                self.assertEqual(modules[1]['from-file'], 'layers/alma/core.yml')
             if snippet.startswith('--mount='):
                 snippet = snippet.split(' ', 1)[1]
             for arch in ('x86_64', 'aarch64', 'riscv64'):

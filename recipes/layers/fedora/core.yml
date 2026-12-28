@@ -1,6 +1,5 @@
 modules:
   - from-file: layers/shared/core-base.yml
-  - from-file: layers/shared/core.yml
 
   - type: dnf
     install:
@@ -8,9 +7,7 @@ modules:
       packages:
         - dnf5-plugins
         - just
-        - plocate
         - opentofu
-        - helm
 
   # Resolve ROCm first so NVIDIA can use the same OpenCL loader. If NVIDIA
   # pulls in ocl-icd first, --skip-broken can omit rocm-opencl-devel.

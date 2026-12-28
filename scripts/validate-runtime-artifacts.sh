@@ -85,13 +85,8 @@ test -f files/base/runtime/etc/ld.so.conf.d/rocm.conf
 test -f files/base/runtime/etc/profile.d/rocm.sh
 test -f files/base/runtime/etc/udev/rules.d/70-render.rules
 test -f files/base/runtime/etc/udev/rules.d/70-amdgpu-kfd.rules
-reject_matches -q 'agent/runtime-core' recipes/layers/shared/core-base.yml
-reject_matches -q 'agent/platform-host' recipes/layers/shared/core.yml
-reject_matches -q '/etc/current/dns' recipes/layers/shared/core.yml
-reject_matches -q '/etc/current/firewall' recipes/layers/shared/core.yml
-reject_matches -q '/etc/current' recipes/layers/shared/core.yml
-
 core=recipes/layers/shared/core-base.yml
+reject_matches -qE 'agent/runtime-core|agent/platform-host|/etc/current' "$core"
 grep -q 'UPSTREAM_OS=' "$core"
 grep -q 'tailscale.repo' "$core"
 grep -q 'transparent_hugepage=madvise' "$core"
@@ -102,7 +97,7 @@ grep -q "version='v1.36.1+k3s1'" files/scripts/install-k3s.sh
 reject_matches -q 'current cluster' "$core"
 
 test -f files/base/runtime/usr/lib/modules-load.d/90-current-ceph-host.conf
-grep -q 'source: base/runtime' recipes/layers/shared/core-base.yml
+grep -q 'source: base/runtime' "$core"
 
 grep -q '^        - pcp-pmda-nvidia-gpu$' recipes/layers/shared/nvidia-base.yml
 grep -q 'nvidia-container-toolkit.repo' recipes/layers/shared/nvidia-base.yml

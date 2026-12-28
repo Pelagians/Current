@@ -8,8 +8,7 @@ Start with the [maintainer map](docs/maintainers/README.md) to find the owner of
 
 Before changing a layer, decide which role and tier should own that behavior.
 
-- shared base packages, Ceph settings, k3s, PCP, Tailscale and system policy belong in `recipes/layers/shared/core-base.yml`
-- shared cross-distro core tooling and Cockpit belong in `recipes/layers/shared/core.yml`
+- shared packages, Cockpit, Ceph settings, k3s, PCP, Tailscale and system policy belong in `recipes/layers/shared/core-base.yml`
 - workstation behavior belongs in `workstation-common`
 - workstation app governance belongs in `recipes/layers/shared/flatpak-base.yml` and the desktop layers
 - distro-family or distro-version drift belongs under `recipes/layers/alma/`, `recipes/layers/alma9/`, `recipes/layers/alma10/`, or `recipes/layers/fedora/`

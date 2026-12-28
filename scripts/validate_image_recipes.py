@@ -41,10 +41,9 @@ def validate_recipe(row, platforms):
     # Alma needs its extra repositories before the shared operator tools.
     for distro in ALLOWED_PLATFORMS:
         check(f'{distro}/core', platform == distro)
-    check('shared/core-base', before='alma/core' if alma else 'shared/core')
-    check('alma/core', alma, before='shared/core')
+    check('alma/core', alma, before='shared/core-base')
     workstation_layer = 'alma9/workstation' if platform == 'alma9' else 'shared/workstation-modern'
-    check('shared/core', before=workstation_layer if workstation else 'shared/server')
+    check('shared/core-base', before=workstation_layer if workstation else 'shared/server')
     check('shared/server', not workstation)
 
     # A server must never pull in a desktop, its portals or the workstation defaults.
@@ -91,7 +90,7 @@ def validate_layers(used):
 
     for layer in (LAYERS / 'shared').glob('*.yml'):
         source = layer.read_text()
-        for token in ('epel-release', 'config-manager --set-enabled crb', 'subscription-manager'):
+        for token in ('epel-release', 'config-manager --set-enabled crb'):
             if token in source:
                 die(f'{layer}: move Alma-only setup ({token}) to layers/alma/core.yml')
 
@@ -114,9 +113,10 @@ def validate_layers(used):
             owners[item.strip()].append(path)
 
     for name, items in {
-        'shared/core-base': ['source: base/runtime', 'source: k3s/shared', 'pcp',
-                             'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
-        'shared/core': ['cockpit'],
+        'shared/core-base': ['source: base/runtime', 'source: k3s/shared', 'pcp', 'cockpit', 'helm',
+                             '/usr/bin/locate', 'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
+        'alma/core': ['dnf-plugins-core', 'epel-release'],
+        'fedora/core': ['dnf5-plugins'],
         'shared/nvidia-base': ['pcp-pmda-nvidia-gpu', 'current-pcp-nvidia-pmda-apply.service'],
         'shared/flatpak-base': ['source: flatpak/base'],
         'shared/workstation-common': [
@@ -132,7 +132,7 @@ def validate_layers(used):
             if owners[item] != [layer]:
                 die(f'{item} must appear exactly once in {layer}, found in {owners[item]}')
 
-    core_text = (LAYERS / 'shared/core.yml').read_text()
+    core_text = (LAYERS / 'shared/core-base.yml').read_text()
     if not core_text.index('- distrobox\n') < core_text.index('- distrobox-helper-links.sh'):
         die('Distrobox helper links must follow distrobox installation')
 

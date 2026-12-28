@@ -17,19 +17,11 @@ modules:
         install mesa-vulkan-drivers;
         rpm -q mesa-vulkan-drivers
 
-  - from-file: layers/shared/core-base.yml
   - from-file: layers/alma/core.yml
-  - from-file: layers/shared/core.yml
 
   - type: containerfile
     snippets:
-      - RUN ln -s /usr/bin/dnf /usr/bin/dnf4 || true
       - RUN ln -sf /usr/sbin/semodule /usr/bin/semodule || true
-
-  - type: dnf
-    install:
-      packages:
-        - mlocate
 
   - type: script
     scripts:

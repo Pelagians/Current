@@ -1,14 +1,11 @@
 ---
 modules:
-  - from-file: layers/shared/core-base.yml
   - from-file: layers/alma/core.yml
-  - from-file: layers/shared/core.yml
 
   - type: dnf
     install:
       install-weak-deps: false
       packages:
-        - plocate
         - just
 
   # Only x86_64 has the complete ROCm package set.

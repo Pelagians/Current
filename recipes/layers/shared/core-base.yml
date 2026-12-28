@@ -5,7 +5,6 @@ modules:
       install-weak-deps: false
       packages:
         - lshw
-        - dnf-plugins-core
         - audit
         - rpm-plugin-audit
         - basesystem
@@ -81,6 +80,23 @@ modules:
         - ebtables
         - ethtool
         - pcp
+        - gcc
+        - zstd
+        - fastfetch
+        - fzf
+        - distrobox
+        - podman-compose
+        - cockpit
+        - cockpit-ostree
+        - cockpit-files
+        - cockpit-storaged
+        - cockpit-podman
+        - helm
+        - /usr/bin/locate
+
+  - type: script
+    scripts:
+      - distrobox-helper-links.sh
 
   - type: files
     files:

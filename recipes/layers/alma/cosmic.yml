@@ -4,11 +4,4 @@ modules:
     snippets:
       - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/alma-cosmic.sh
 
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - openconnect-gui
-        - gui-scale-applet
-
   - from-file: layers/shared/workstation-cosmic.yml

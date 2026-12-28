@@ -10,9 +10,8 @@ select CPU-specific packages. CI uses one matrix per architecture.
 | --- | --- |
 | Supported image/platform/desktop/driver combinations | Shipped TSV manifest |
 | Image composition and OCI platforms | `recipes/images/server/<platform>/` or `recipes/images/workstation/<environment>/<platform>/` |
-| Low-level baseline, payloads and command surface | `recipes/layers/shared/core-base.yml` |
+| Base packages, operator tools, payloads and Distrobox links | `recipes/layers/shared/core-base.yml` |
 | Distro repository setup | `recipes/layers/alma/core.yml` and version/platform layers |
-| Cross-distro operator tools and Distrobox compatibility links | `recipes/layers/shared/core.yml` |
 | Workstation policy and desktop implementations | `recipes/layers/shared/workstation-*.yml` and matching `files/` trees |
 | Native build split and publishing gates | `.github/workflows/build.yml`, `build-architecture.yml`, `scripts/publish-image-index.py` |
 

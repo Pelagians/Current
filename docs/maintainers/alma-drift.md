@@ -21,7 +21,7 @@ The internal layer file now matches the public lane naming: `recipes/layers/alma
 ## Shared across both Alma lanes
 
 - workstation remains available with GNOME, COSMIC and KDE Plasma
-- Alma-family repository setup, including EPEL/CRB enablement and subscription-manager cleanup, belongs in `recipes/layers/alma/core.yml`
+- Alma-family repository setup, including EPEL, CRB and upstream OpenTofu, belongs in `recipes/layers/alma/core.yml`
 - shared k3s, Ceph host, Cockpit, Podman, Vulkan, and base runtime support stay in the shared contracts where possible
 - Alma-version ROCm userspace drift stays in the matching Alma version layer
 

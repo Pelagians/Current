@@ -4,36 +4,27 @@ These contracts define the owners of shared behavior and the safeguards that cha
 
 ## Cross-distro core contract
 
-`recipes/layers/shared/core-base.yml` owns the low-level baseline shared by every supported image.
+`recipes/layers/shared/core-base.yml` owns the packages and system policy shared by every supported image.
 
 That includes:
 
 - common core packages and runtime defaults
+- fastfetch, fzf, zstd, gcc, distrobox, podman-compose, Cockpit and Distrobox helper links
 - branding and `os-release` metadata
 - host Vulkan userland/tooling where supported by the platform lane
 - base runtime files, Ceph module settings and shared Justfile command surface
 - k3s with both units disabled, PCP metrics and history enabled, and the Tailscale daemon enabled
 - shared groups, kernel arguments and masked update and counting services
 
-`recipes/layers/shared/core.yml` owns the small distro-neutral host/operator package baseline shared by every supported image. It runs after `shared/core-base.yml` and any distro-family repository setup needed to make the shared package set available.
-
 ROCm userspace is not a universal cross-image promise. It belongs to the platform lanes that can support the package set cleanly, currently Alma 10 and Fedora. Alma 9 omits ROCm across its standard, open and R580 lanes.
 
 ## Distro core deltas
 
-- `recipes/layers/alma/core.yml` owns Alma-family repository setup such as EPEL/CRB enablement and subscription-manager cleanup.
+- `recipes/layers/alma/core.yml` owns EPEL and CRB setup and the upstream OpenTofu repository.
 - `recipes/layers/fedora/core.yml` owns the Fedora edge-lane delta such as `dnf5-plugins` and Fedora-specific package drift.
 - `recipes/layers/alma9/core.yml` and `recipes/layers/alma10/core.yml` own the remaining Alma-version drift that does not belong in the shared Alma-family layer.
 - `recipes/layers/alma10/core.yml` and `recipes/layers/fedora/core.yml` install ROCm on x86_64 before NVIDIA.
-
-## Shared tooling
-
-`recipes/layers/shared/core.yml` owns the remaining host/operator package baseline:
-
-- fastfetch, fzf, zstd, gcc, distrobox, podman-compose, and image-time Distrobox helper links (created after the package install)
-- Cockpit
-
-`recipes/layers/shared/server.yml` owns the server-only Ceph kernel/LVM package transaction.
+- `recipes/layers/shared/server.yml` owns the server-only Ceph kernel/LVM package transaction.
 
 ## Flatpak contract
 
