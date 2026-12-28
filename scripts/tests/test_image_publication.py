@@ -281,6 +281,7 @@ class Publication(unittest.TestCase):
         self.assertEqual(build['uses'], 'blue-build/github-action@v1.14')
         self.assertEqual(build['with'], {
             'recipe': '${{ steps.prepare.outputs.recipe }}', 'skip_checkout': True,
+            'chunkah': True,
             'build_opts': '--platform ${{ matrix.platform }}',
             'cosign_private_key': '${{ secrets.SIGNING_SECRET }}',
             'registry_token': '${{ github.token }}', 'pr_event_number': '${{ github.event.number }}',

@@ -42,6 +42,7 @@ jobs:
         with: &native_build_options
           recipe: ${{ steps.prepare.outputs.recipe }}
           skip_checkout: true
+          chunkah: true
           build_opts: --platform ${{ matrix.platform }}
           cosign_private_key: ${{ secrets.SIGNING_SECRET }}
           registry_token: ${{ github.token }}
