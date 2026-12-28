@@ -7,6 +7,8 @@ modules:
     install:
       install-weak-deps: false
       packages:
+        - NetworkManager-openconnect-gnome
+        - nm-connection-editor
         - cosmic-session
         - cosmic-comp
         - cosmic-panel
@@ -59,10 +61,9 @@ modules:
         - gnome-keyring-pam
         - xdg-desktop-portal-cosmic
 
-  - type: systemd
-    system:
-      enabled:
-        - cosmic-ext-storage-daemon.service
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/configure-units.sh enable cosmic-ext-storage-daemon.service
 
   - type: files
     files:
@@ -73,6 +74,9 @@ modules:
     snippets:
       - >-
         RUN set -eux;
+        command -v nm-connection-editor;
+        test -x /usr/libexec/nm-openconnect-auth-dialog;
+        test -f /usr/lib64/NetworkManager/libnm-vpn-plugin-openconnect-editor.so;
         rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-cosmic xdg-desktop-portal-gtk gnome-keyring >/dev/null;
         test -f /usr/share/xdg-desktop-portal/cosmic-portals.conf;
         grep -q '^default=cosmic;gtk;' /usr/share/xdg-desktop-portal/cosmic-portals.conf;

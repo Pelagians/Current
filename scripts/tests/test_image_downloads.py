@@ -62,6 +62,8 @@ esac''',
         for layer, command in (
             ('shared/core-base', 'install-k3s.sh'),
             ('alma/cosmic', 'alma-cosmic.sh'),
+            ('alma9/nvidia-580', 'verify-nvidia-module.sh 580'),
+            ('alma/nvidia-open', 'verify-nvidia-module.sh open'),
             ('fedora/nvidia-580', 'fedora-nvidia-build.sh driver'),
             ('fedora/nvidia-open', 'fedora-nvidia-build.sh driver'),
             ('fedora/nvidia-workstation', 'fedora-nvidia-build.sh workstation')):

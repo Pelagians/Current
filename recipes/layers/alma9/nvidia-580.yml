@@ -10,9 +10,4 @@ modules:
         --exclude='kernel-debug*' --exclude='kernel-debug-core*'
         --exclude='kernel-debug-modules*' --exclude='kernel-debug-modules-extra*'
         nvidia-driver nvidia-driver-cuda cuda-toolkit-12-6
-      - >-
-        RUN set -o pipefail;
-        rpm -qa --queryformat '%{NAME}\n' | awk '
-        /^kmod-nvidia-580\.[0-9]+\.[0-9]+-[0-9]/ { prebuilt = 1 }
-        tolower($0) ~ /dkms/ { dkms = 1 }
-        END { if (!prebuilt || dkms) { print "Expected a prebuilt NVIDIA 580 kmod without DKMS" > "/dev/stderr"; exit 1 } }'
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/verify-nvidia-module.sh 580

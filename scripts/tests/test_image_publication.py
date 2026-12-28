@@ -262,11 +262,15 @@ class Publication(unittest.TestCase):
                         self.assertEqual(args[-2:], ['install', 'mesa-vulkan-drivers'])
                     elif arch == intended:
                         args = (tmp / 'calls').read_text().split()
-                        self.assertLess(args.index('install'), args.index('--skip-broken'))
-                        if layer == 'fedora/core':
-                            self.assertCountEqual(args[args.index('--skip-broken') + 1:], [
-                                'clinfo', 'rocminfo', 'rocm-hip-devel', 'rocm-opencl-devel', 'rocm-smi',
-                            ])
+                        self.assertNotIn('--skip-broken', args)
+                        expected = (['clinfo', 'rocminfo', 'rocm-hip-devel', 'rocm-opencl-devel', 'rocm-smi']
+                                    if layer == 'fedora/core' else
+                                    ['clinfo', 'amd-smi-lib', 'rocminfo', 'rocm-hip-sdk', 'rocm-ml-sdk',
+                                     'rocm-opencl-sdk', 'rocm-smi-lib'])
+                        self.assertCountEqual(args[args.index('install') + 1:], expected)
+                        failed = subprocess.run(['bash', '-ec', 'dnf() { return 1; }; ' + command],
+                                                env=env, capture_output=True)
+                        self.assertNotEqual(failed.returncode, 0)
 
     def test_native_build_retries_only_workstations_before_recording(self):
         native = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())
@@ -298,7 +302,8 @@ class Publication(unittest.TestCase):
     def test_workflow_publication_gate(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertIn('  push:\n    branches: [stable]\n', workflow)
-        self.assertIn('  pull_request:\n', workflow)
+        triggers = yaml.load(workflow, Loader=yaml.BaseLoader)['on']
+        self.assertEqual(triggers['pull_request']['paths-ignore'], ['**.md'])
         self.assertIn('  workflow_dispatch:\n', workflow)
         self.assertIn('needs: [x64-images, arm64-images]', workflow)
         self.assertIn('pattern: native-*', workflow)

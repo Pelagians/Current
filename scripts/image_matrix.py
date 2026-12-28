@@ -1,9 +1,8 @@
-"""Build-side image manifest and recipe graph contracts (stdlib only)."""
+"""Build-side image manifest and recipe module traversal."""
 from __future__ import annotations
 
 import csv
 from pathlib import Path
-import re
 
 ROOT = Path(__file__).resolve().parent.parent
 MATRIX_FILE = ROOT / 'files/base/runtime/usr/share/current/image-matrix.tsv'
@@ -139,34 +138,55 @@ def load_rows() -> list[dict[str, str]]:
     return rows
 
 
-INCLUDE_RE = re.compile(r'^\s*-\s+from-file:\s+([^\s#]+)\s*(?:#.*)?$')
+def read_recipe(path: Path) -> dict:
+    # Keep the matrix rendering and publication CLIs independent of PyYAML.
+    import yaml
 
-def include_path(ref: str, owner: Path) -> Path:
-    ref = ref.strip().strip('"\'')
-    if ref.startswith('layers/'):
-        return ROOT / 'recipes' / ref
-    if ref.startswith('recipes/'):
-        return ROOT / ref
-    die(f'{owner}: unsupported from-file path: {ref}')
-
-
-def direct_includes(path: Path) -> list[Path]:
     if not path.is_file():
         die(f'missing recipe/layer included by the matrix graph: {path}')
-    includes: list[Path] = []
-    for line in path.read_text(encoding='utf-8').splitlines():
-        match = INCLUDE_RE.match(line)
-        if match:
-            includes.append(include_path(match.group(1), path))
-    return includes
+    try:
+        data = yaml.safe_load(path.read_text(encoding='utf-8'))
+    except yaml.YAMLError as exc:
+        die(f'{path}: {exc}')
+    if not isinstance(data, dict) or not isinstance(data.get('modules'), list):
+        die(f'{path}: expected a modules list')
+    return data
 
 
-def recipe_graph(path: Path, stack: tuple[Path, ...] = ()) -> list[Path]:
+def recipe_modules(path: Path, *, files=None, stack=()):
+    """Yield (owner, module) in build order, optionally recording each file visit."""
     if path in stack:
         cycle = ' -> '.join(str(item) for item in (*stack, path))
         die(f'recursive from-file graph: {cycle}')
-    graph = [path]
-    for include in direct_includes(path):
-        graph.extend(recipe_graph(include, (*stack, path)))
-    return graph
+    if files is not None:
+        files.append(path)
+    for module in read_recipe(path)['modules']:
+        if not isinstance(module, dict):
+            die(f'{path}: expected a module mapping')
+        if 'from-file' not in module:
+            if 'type' not in module:
+                die(f'{path}: missing module type')
+            yield path, module
+            continue
+        ref = module['from-file']
+        if (len(module) != 1 or not isinstance(ref, str) or '..' in Path(ref).parts
+                or not ref.startswith(('layers/', 'recipes/'))):
+            die(f'{path}: unsupported from-file path: {ref}')
+        root = ROOT / 'recipes' if ref.startswith('layers/') else ROOT
+        yield from recipe_modules(root / ref, files=files, stack=(*stack, path))
 
+
+def rpm_packages(module):
+    if module.get('type') == 'dnf':
+        for item in module.get('install', {}).get('packages', []):
+            if isinstance(item, dict):
+                yield from item['packages']
+            else:
+                yield item
+
+
+def managed_flatpaks(module):
+    if module.get('type') == 'default-flatpaks':
+        for config in module['configurations']:
+            if config['scope'] == 'system' and config['repo']['name'] == 'org-system':
+                yield from config.get('install', [])

@@ -108,6 +108,7 @@ main() {
     dnf config-manager setopt "${repo}.enabled=0"
     dnf -y --setopt=install_weak_deps=False --enablerepo="$repo" \
       install kmod-nvidia-open-dkms nvidia-open nvidia-driver nvidia-driver-cuda cuda-toolkit
+    bash "$(dirname "${BASH_SOURCE[0]}")/verify-nvidia-module.sh" open-dkms
   else
     build_akmod
   fi

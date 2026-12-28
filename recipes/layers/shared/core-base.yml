@@ -139,21 +139,15 @@ modules:
       - amdgpu.cik_support=1
 
   # Administrators choose the k3s role and enroll Tailscale at runtime.
-  - type: systemd
-    system:
-      enabled:
-        - pmcd.service
-        - pmlogger.service
-        - tailscaled.service
-      disabled:
-        - k3s.service
-        - k3s-agent.service
-      masked:
-        - rpm-ostree-countme.service
-        - rpm-ostree-countme.timer
-        - akmods-keygen@akmods-keygen.service
-        - bootc-fetch-apply-updates.service
-        - bootc-fetch-apply-updates.timer
+  - type: containerfile
+    snippets:
+      - >-
+        RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro
+        set -eu; cd /tmp/files/scripts;
+        bash configure-units.sh enable pmcd.service pmlogger.service tailscaled.service;
+        bash configure-units.sh disable k3s.service k3s-agent.service;
+        bash configure-units.sh mask rpm-ostree-countme.service rpm-ostree-countme.timer
+        akmods-keygen@akmods-keygen.service bootc-fetch-apply-updates.service bootc-fetch-apply-updates.timer
 
   # Boot entries also read /usr/lib/os-release.
   - type: containerfile

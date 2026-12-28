@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 import re
 
-from image_matrix import ALLOWED_PLATFORMS, ROOT, die, load_rows, recipe_graph
+from image_matrix import (ALLOWED_PLATFORMS, ROOT, die, load_rows, managed_flatpaks,
+                          read_recipe, recipe_modules, rpm_packages)
 
 LAYERS = ROOT / 'recipes/layers'
 
@@ -18,24 +19,34 @@ def validate_recipe(row, platforms):
     workstation = row['role'] == 'workstation'
     alma = platform.startswith('alma')
     recipe = ROOT / row['recipe']
-    text = recipe.read_text(encoding='utf-8')
-    if f"name: {image}\n" not in text:
+    data = read_recipe(recipe)
+    if data.get('name') != image:
         die(f"{recipe}: recipe name must match manifest image")
-    if alma and f"image-version: {platform.removeprefix('alma')}" not in text.splitlines():
+    if alma and str(data.get('image-version')) != platform.removeprefix('alma'):
         die(f"{image}: pin the base image to the AlmaLinux major version")
-    if set(re.findall(r'^  - (linux/\S+)$', text, re.M)) != platforms:
+    if set(data.get('platforms', [])) != platforms:
         die(f"{image} must explicitly select {platforms}")
 
-    graph = recipe_graph(recipe)
+    files = []
+    positions = defaultdict(list)
+    packages = {}
+    for index, (owner, module) in enumerate(recipe_modules(recipe, files=files)):
+        positions[owner].append(index)
+        for package in rpm_packages(module):
+            packages.setdefault(package, index)
+        if module['type'] == 'default-flatpaks' and 'flatpak' not in packages:
+            die(f'{image}: install flatpak before configuring Flatpak remotes')
+        if 'distrobox-helper-links.sh' in module.get('scripts', []) and 'distrobox' not in packages:
+            die(f'{image}: Distrobox helper links must follow distrobox installation')
 
     def check(layer, expected=True, *, before=None):
         path = LAYERS / f'{layer}.yml'
-        count = graph.count(path)
+        count = files.count(path)
         if count != int(expected):
             die(f"{image}: expected {int(expected)} occurrences of {layer}.yml, found {count}")
         if expected and before:
             target = LAYERS / f'{before}.yml'
-            if target not in graph or graph.index(path) >= graph.index(target):
+            if not positions[path] or not positions[target] or positions[path][-1] >= positions[target][0]:
                 die(f"{image}: {layer}.yml must precede {before}.yml")
 
     # Alma needs its extra repositories before the shared operator tools.
@@ -43,13 +54,17 @@ def validate_recipe(row, platforms):
         check(f'{distro}/core', platform == distro)
     check('alma/core', alma, before='shared/core-base')
     workstation_layer = 'alma9/workstation' if platform == 'alma9' else 'shared/workstation-modern'
-    check('shared/core-base', before=workstation_layer if workstation else 'shared/server')
+    check('shared/core-base', before='shared/workstation-common' if workstation else 'shared/server')
     check('shared/server', not workstation)
 
     # A server must never pull in a desktop, its portals or the workstation defaults.
     for layer in ('alma9/workstation', 'shared/workstation-modern'):
-        check(layer, workstation and layer == workstation_layer, before='shared/workstation-common')
-    check('shared/workstation-common', workstation, before='shared/flatpak-base')
+        check(layer, workstation and layer == workstation_layer)
+    check('shared/workstation-common', workstation, before=workstation_layer)
+    if workstation:
+        policy = positions[LAYERS / 'shared/flatpak-base.yml']
+        if not policy or 'flatpak' not in packages or packages['flatpak'] >= policy[0]:
+            die(f'{image}: install flatpak before applying the Flatpak layer')
     check('shared/flatpak-base', workstation)
     for environment, variants in {
         'gnome': {'alma9/gnome': platform == 'alma9', 'shared/workstation-gnome-modern': platform != 'alma9'},
@@ -60,9 +75,13 @@ def validate_recipe(row, platforms):
         check(shared, desktop == environment)
         for variant, applicable in variants.items():
             selected = desktop == environment and applicable
-            check(variant, selected, before=shared)
+            # GNOME adds overrides after the common desktop. KDE and COSMIC
+            # prepare packages or repositories before the shared install.
+            check(variant, selected)
             if selected:
-                check('shared/flatpak-base', before=variant)
+                first, second = (shared, variant) if environment == 'gnome' else (variant, shared)
+                check('shared/flatpak-base', before=first)
+                check(first, before=second)
 
     nvidia = driver != 'standard'
     # ROCm at the end of the platform core must select the OpenCL loader first.
@@ -80,7 +99,7 @@ def validate_recipe(row, platforms):
     check('alma/nvidia-workstation', workstation and nvidia and alma)
     check('fedora/nvidia-workstation', workstation and nvidia and platform == 'fedora')
 
-    return graph
+    return files
 
 
 def validate_layers(used):
@@ -88,43 +107,49 @@ def validate_layers(used):
     if unused:
         die('Unreferenced recipe layers: ' + ', '.join(str(path.relative_to(LAYERS)) for path in sorted(unused)))
 
-    for layer in (LAYERS / 'shared').glob('*.yml'):
-        source = layer.read_text()
-        for token in ('epel-release', 'config-manager --set-enabled crb'):
-            if token in source:
-                die(f'{layer}: move Alma-only setup ({token}) to layers/alma/core.yml')
-
-    for name in ('shared/workstation-kde', 'shared/workstation-kde-modern', 'alma9/kde'):
-        layer = LAYERS / f'{name}.yml'
-        source = layer.read_text()
-        transactions = source.count('- type: dnf')
-        if not transactions or source.count('install-weak-deps: false') != transactions:
-            die(f"{layer}: disable weak dependencies for each KDE transaction")
-        if re.search(r'^\s*(?:groups:|-\s*["\']?@)|\bgroupinstall\b|\bgroup install\b', source, re.M):
-            die(f"{layer}: select individual KDE RPMs without groups")
-
-    # Check ownership of individual packages and payloads within combined layers.
     owners = defaultdict(list)
     for path in used:
-        text = path.read_text()
-        if 'cockpit-pcp' in text:
-            die(f'cockpit-pcp must not be layered into Current recipes: {path}')
-        for item in re.findall(r'^\s*-\s+(.+)$', text, re.M):
-            owners[item.strip()].append(path)
+        modules = read_recipe(path)['modules']
+        if path.parent == LAYERS / 'shared':
+            for token in ('epel-release', 'config-manager --set-enabled crb'):
+                if token in path.read_text():
+                    die(f'{path}: move Alma-only setup ({token}) to layers/alma/core.yml')
+        if path.stem in ('workstation-kde', 'workstation-kde-modern', 'kde'):
+            installs = [m['install'] for m in modules if m.get('type') == 'dnf']
+            if not installs or any(i.get('install-weak-deps') is not False for i in installs):
+                die(f"{path}: disable weak dependencies for each KDE transaction")
+            if (any('groups' in install for install in installs)
+                    or any(pkg.startswith('@') for m in modules for pkg in rpm_packages(m))
+                    or re.search(r'\bgroupinstall\b|\bgroup install\b', path.read_text())):
+                die(f"{path}: select individual KDE RPMs without groups")
+
+        for module in modules:
+            if module.get('type') == 'systemd':
+                die(f'{path}: use offline systemctl with state verification')
+            for item in (*rpm_packages(module), *managed_flatpaks(module)):
+                if item == 'cockpit-pcp':
+                    die(f'cockpit-pcp must not be layered into Current recipes: {path}')
+                owners[item].append(path)
+            for payload in module.get('files', []):
+                owners['source: ' + payload['source']].append(path)
+            for script in module.get('scripts', []):
+                owners[script].append(path)
 
     for name, items in {
         'shared/core-base': ['source: base/runtime', 'source: k3s/shared', 'pcp', 'cockpit', 'helm',
-                             '/usr/bin/locate', 'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
+                             '/usr/bin/locate', 'distrobox', 'distrobox-helper-links.sh'],
         'alma/core': ['dnf-plugins-core', 'epel-release'],
         'fedora/core': ['dnf5-plugins'],
-        'shared/nvidia-base': ['pcp-pmda-nvidia-gpu', 'current-pcp-nvidia-pmda-apply.service'],
+        'shared/nvidia-base': ['pcp-pmda-nvidia-gpu'],
         'shared/flatpak-base': ['source: flatpak/base'],
         'shared/workstation-common': [
-            'source: workstation/shared', 'current-workstation-dm-apply.service', 'systemd-oomd-defaults',
+            'source: workstation/shared', 'systemd-oomd-defaults', 'NetworkManager-openconnect',
+            'ModemManager', 'libva', 'libvdpau', 'mesa-dri-drivers', 'tcpdump',
             'flatpak', 'flatpak-selinux', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk',
         ],
         'shared/workstation-gnome': ['source: gnome/shared', 'org.gnome.Loupe'],
         'alma9/gnome': ['source: gnome/alma9'],
+        'alma9/workstation': ['libva-utils'],
         'shared/workstation-kde': ['xdg-desktop-portal-kde'],
     }.items():
         layer = LAYERS / f'{name}.yml'
@@ -132,22 +157,23 @@ def validate_layers(used):
             if owners[item] != [layer]:
                 die(f'{item} must appear exactly once in {layer}, found in {owners[item]}')
 
-    core_text = (LAYERS / 'shared/core-base.yml').read_text()
-    if not core_text.index('- distrobox\n') < core_text.index('- distrobox-helper-links.sh'):
-        die('Distrobox helper links must follow distrobox installation')
+
+def main():
+    rows = load_rows()
+    fedora_580 = [row for row in rows if row['platform'] == 'fedora' and row['driver'] == 'nvidia-580']
+    if len(fedora_580) != 8 or {row['environment'] for row in fedora_580} != {'server', 'gnome', 'cosmic', 'kde'}:
+        die('Expected Fedora NVIDIA 580 on both architectures for server, GNOME, COSMIC and KDE')
+
+    images = defaultdict(list)
+    for row in rows:
+        images[row['image']].append(row)
+
+    used = set()
+    for builds in images.values():
+        platforms = {'linux/arm64' if row['architecture'] == 'aarch64' else 'linux/amd64' for row in builds}
+        used.update(validate_recipe(builds[0], platforms))
+    validate_layers(used)
 
 
-rows = load_rows()
-fedora_580 = [row for row in rows if row['platform'] == 'fedora' and row['driver'] == 'nvidia-580']
-if len(fedora_580) != 8 or {row['environment'] for row in fedora_580} != {'server', 'gnome', 'cosmic', 'kde'}:
-    die('Expected Fedora NVIDIA 580 on both architectures for server, GNOME, COSMIC and KDE')
-
-images = defaultdict(list)
-for row in rows:
-    images[row['image']].append(row)
-
-used = set()
-for builds in images.values():
-    platforms = {'linux/arm64' if row['architecture'] == 'aarch64' else 'linux/amd64' for row in builds}
-    used.update(validate_recipe(builds[0], platforms))
-validate_layers(used)
+if __name__ == '__main__':
+    main()

@@ -69,13 +69,9 @@ grep -q 'CURRENT_DESKTOP' files/workstation/shared/usr/libexec/current-workstati
 
 workstation=recipes/layers/shared/workstation-common.yml
 reject_matches -q 'brave-browser-rpm-beta' "$workstation"
-for package in ModemManager libva libvdpau mesa-dri-drivers tcpdump; do
-  grep -Fxq "        - $package" "$workstation"
-done
 grep -q 'source: workstation/shared' "$workstation"
 grep -q 'current-workstation-dm-apply.service' "$workstation"
 grep -q 'dnf install -y brave-origin$' "$workstation"
-grep -q '^        - libva-utils$' recipes/layers/alma9/workstation.yml
 grep -q 'libva-nvidia-driver' recipes/layers/alma/nvidia-workstation.yml
 reject_matches -q 'libva-nvidia-driver' recipes/layers/alma9/nvidia-580.yml
 test -f files/workstation/shared/usr/lib/tmpfiles.d/current-brave-origin-opt.conf
@@ -99,7 +95,6 @@ reject_matches -q 'current cluster' "$core"
 test -f files/base/runtime/usr/lib/modules-load.d/90-current-ceph-host.conf
 grep -q 'source: base/runtime' "$core"
 
-grep -q '^        - pcp-pmda-nvidia-gpu$' recipes/layers/shared/nvidia-base.yml
 grep -q 'nvidia-container-toolkit.repo' recipes/layers/shared/nvidia-base.yml
 grep -q 'repo_gpgcheck=0' recipes/layers/shared/nvidia-base.yml
 grep -q 'gpgcheck=1' recipes/layers/shared/nvidia-base.yml

@@ -187,23 +187,5 @@ fi
             with self.subTest(environment=environment):
                 self.run_picker('aarch64', selected_image=f'fedora-{environment}-nvidia-580')
 
-    def test_alma_open_module_license_for_installed_kernel(self):
-        layer = ROOT / 'recipes/layers/alma/nvidia-open.yml'
-        check = yaml.safe_load(layer.read_text())['modules'][-1]['snippets'][-1].removeprefix('RUN ')
-        stubs = '''
-kernel=$1
-module_license=$2
-rpm() { echo "$kernel"; }
-depmod() { indexed=$1; }
-modinfo() { [[ "$indexed" == "$kernel" && "$*" == "-k $kernel -F license nvidia" ]] && echo "$module_license"; }
-'''
-        for kernel in ('5.14.0-test.el9.x86_64', '6.12.0-test.el10.aarch64'):
-            for license, valid in (('Dual MIT/GPL', True), ('NVIDIA', False)):
-                with self.subTest(kernel=kernel, license=license):
-                    result = subprocess.run(['bash', '-c', stubs + check, 'bash', kernel, license],
-                                            text=True, capture_output=True)
-                    self.assertEqual(result.returncode == 0, valid, result.stderr)
-
-
 if __name__ == '__main__':
     unittest.main(verbosity=2)

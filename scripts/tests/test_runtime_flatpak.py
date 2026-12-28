@@ -4,6 +4,7 @@
 Only fixed executable, lock and state paths in a temporary helper copy are substituted.
 The production helper deliberately exposes no environment-variable root hooks.
 """
+from functools import cache
 import itertools
 import json
 import os
@@ -11,11 +12,13 @@ from pathlib import Path
 import shlex
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from image_matrix import ROOT, load_rows, managed_flatpaks, recipe_modules
 HELPER = ROOT / 'files/flatpak/base/usr/libexec/current-flatpak-system-maintenance'
 WRAPPER = ROOT / 'files/flatpak/base/etc/profile.d/flatpak-user-default.sh'
 RECIPES = ROOT / 'files/justfiles/usr/share/current/just/update.just'
@@ -23,21 +26,13 @@ POLICY = ROOT / 'files/flatpak/base/usr/share/polkit-1/rules.d/00-current-flatpa
 LEGACY = ROOT / 'files/flatpak/base/usr/share/current/workstation/legacy-desktop-flatpaks'
 
 
+@cache
 def defaults(desktop):
-    layers = ['shared/flatpak-base', f"shared/workstation-{desktop.removesuffix('-legacy')}"]
-    if desktop == 'gnome-legacy':
-        layers.append('alma9/gnome')
-    apps = []
-    for layer in layers:
-        # Each layer contributes one org-system install list alongside other modules.
-        source = (ROOT / f'recipes/layers/{layer}.yml').read_text()
-        _, body = source.split('\n  - type: default-flatpaks\n')
-        module = body.partition('\n  - ')[0]
-        managed, = (config for config in module.split('\n      - scope: ')
-                    if config.startswith('system\n') and '\n          name: org-system\n' in config)
-        apps.extend(line.strip()[2:] for line in managed.split('        install:\n')[1].splitlines()
-                    if line.startswith('          - '))
-    return sorted(apps)
+    platform = 'alma9' if desktop == 'gnome-legacy' else 'fedora'
+    image = f"{platform}-{desktop.removesuffix('-legacy')}"
+    recipe = next(row['recipe'] for row in load_rows() if row['image'] == image)
+    return sorted(app for _, module in recipe_modules(ROOT / recipe) for app in managed_flatpaks(module))
+
 
 MOCK = r'''#!/usr/bin/python3
 import json, os, signal, sys, time

@@ -9,6 +9,7 @@ modules:
     install:
       install-weak-deps: false
       packages:
+        - NetworkManager-openconnect-gnome
         - gdm
         - gnome-calculator
         - gnome-color-manager
@@ -54,6 +55,8 @@ modules:
     snippets:
       - >-
         RUN set -eux;
+        test -x /usr/libexec/nm-openconnect-auth-dialog;
+        test -f /usr/lib64/NetworkManager/libnm-vpn-plugin-openconnect-editor.so;
         rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring >/dev/null;
         test -f /usr/share/xdg-desktop-portal/gnome-portals.conf;
         grep -q '^default=gnome;gtk;' /usr/share/xdg-desktop-portal/gnome-portals.conf;

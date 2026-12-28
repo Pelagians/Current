@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise Fedora's real header selection and module checks with isolated stubs."""
+"""Exercise NVIDIA header selection and installed module checks with isolated stubs."""
 import os
 from pathlib import Path
 import subprocess
@@ -38,8 +38,11 @@ done''',
                        CURRENT_NVIDIA_VARIANT=variant, TEST_ARCH=arch,
                        TEST_FAIL_INSTALL=str(int(fail_install)))
             body = BODY.replace('/etc/yum.repos.d', str(repos))
-            body += '\nbuild_akmod() { echo "akmod $repo $expected_license" >> "$TEST_DIR/calls"; }\nmain "$1"'
-            result = subprocess.run(['bash', '-euc', body, 'test', phase], env=env, capture_output=True, text=True)
+            (tmp / BUILD.name).write_text(body)
+            (tmp / 'verify-nvidia-module.sh').write_text('echo "verify $1" >> "$TEST_DIR/calls"')
+            command = 'source "$1"; build_akmod() { echo "akmod $repo $expected_license" >> "$TEST_DIR/calls"; }; main "$2"'
+            result = subprocess.run(['bash', '-euc', command, 'test', tmp / BUILD.name, phase],
+                                    env=env, capture_output=True, text=True)
             calls = (tmp / 'calls').read_text() if (tmp / 'calls').exists() else ''
             remaining = {p.name: p.read_text() for p in repos.iterdir()}
             return result, calls, remaining
@@ -67,12 +70,14 @@ done''',
                                   'nvidia-driver nvidia-driver-cuda cuda-toolkit', calls)
                     self.assertNotIn('akmod', calls)
                     self.assertIn('cuda.repo', remaining)
+                    self.assertIn('verify open-dkms', calls)
 
                 result, calls, remaining = self.run_phase(variant, arch, 'workstation')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f'dnf -y --setopt=install_weak_deps=False --enablerepo={repo} '
                               'install libnvidia-cfg libnvidia-fbc nvidia-libXNVCtrl nvidia-settings libva-nvidia-driver\n', calls)
                 self.assertNotIn('akmod', calls)
+                self.assertNotIn('verify ', calls)
                 self.assertEqual('curl ' in calls, repo != 'cuda-fedora44-x86_64')
                 if repo != 'cuda-fedora44-x86_64':
                     self.assertIn(f'https://negativo17.org/repos/{repo}.repo', calls)
@@ -242,6 +247,61 @@ else printf '%s SMP preempt mod_unload aarch64' "$TEST_KERNEL"; fi
                 self.assertEqual('rpm -q cuda cuda-devel cuda-nvcc' in calls, variant == 'open')
                 self.assertEqual('nvcc -c ' in calls, variant == 'open')
                 self.assertEqual('nvcc --version' in calls, variant == 'open')
+
+
+class InstalledModule(unittest.TestCase):
+    def check_module(self, variant, **changes):
+        kernel = {'580': '5.14.0-741.27.1.el9_9.x86_64', 'open': '6.12.0-test.el10.aarch64',
+                  'open-dkms': '7.3.11-300.fc45.x86_64'}[variant]
+        driver = '580.196.11' if variant == '580' else '620.70.10'
+        env = dict(os.environ, KERNEL=kernel, DRIVER=driver, VERSION=driver,
+                   LICENSE='NVIDIA' if variant == '580' else 'Dual MIT/GPL',
+                   PACKAGES='kmod-nvidia-580.196.11-5.14.0-741.27.1',
+                   MAGIC=kernel + ' SMP', VARIANT=variant)
+        env.update(changes)
+        stubs = '''
+rpm() {
+  case "$1 $2" in
+    '-q kernel-core') echo "$KERNEL" ;;
+    '-q nvidia-driver') echo "$DRIVER" ;;
+    '-qa --queryformat') echo "$PACKAGES" ;;
+    *) return 1 ;;
+  esac
+}
+dkms() { [[ "$*" == "autoinstall -k $KERNEL" ]] && built=yes; }
+depmod() {
+  [[ "$1" == "$KERNEL" && ( "$VARIANT" != open-dkms || "${built:-}" == yes ) ]] || exit 1
+  indexed=$1
+}
+modinfo() {
+  [[ "$1 $2 $3 $5" == "-k $indexed -F nvidia" ]] || return 1
+  case "$4" in
+    version) echo "$VERSION" ;;
+    license) echo "$LICENSE" ;;
+    vermagic) echo "$MAGIC" ;;
+    *) return 1 ;;
+  esac
+}
+'''
+        check = (BUILD.parent / 'verify-nvidia-module.sh').read_text()
+        return subprocess.run(['bash', '-c', stubs + check, 'verify', variant], env=env,
+                              text=True, capture_output=True)
+
+    def test_module_must_match_driver_and_license(self):
+        for variant in ('580', 'open', 'open-dkms'):
+            with self.subTest(variant=variant):
+                result = self.check_module(variant)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for change in ({'VERSION': ''}, {'VERSION': '570.01'}, {'LICENSE': 'incorrect'}):
+                    self.assertNotEqual(self.check_module(variant, **change).returncode, 0)
+        for variant in ('580', 'open-dkms'):
+            self.assertNotEqual(self.check_module(variant, MAGIC='other-kernel SMP').returncode, 0)
+
+    def test_r580_requires_prebuilt_without_dkms(self):
+        for packages in ('nvidia-driver', 'kmod-nvidia-open', 'kmod-nvidia-570.10.1-5.14.0',
+                         'kmod-nvidia-580.196.11-5.14.0-741.27.1\ndkms'):
+            with self.subTest(packages=packages):
+                self.assertNotEqual(self.check_module('580', PACKAGES=packages).returncode, 0)
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 # Alma 9 keeps Ptyxis on the Flatpak app id and launcher path.
 # Keep the favorite and Ctrl+Alt+T binding aligned with that packaging model.
 [org/gnome/shell]
-favorite-apps=['org.gnome.Software.desktop', 'app.devsuite.Ptyxis.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Boxes.desktop']
+favorite-apps=['org.gnome.Software.desktop', 'app.devsuite.Ptyxis.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.TextEditor.desktop']
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0]
 command='flatpak run app.devsuite.Ptyxis --new-window'

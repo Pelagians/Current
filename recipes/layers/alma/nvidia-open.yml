@@ -13,8 +13,4 @@ modules:
 
   - type: containerfile
     snippets:
-      - >-
-        RUN set -eux;
-        kernel_version="$(rpm -q kernel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')";
-        depmod "$kernel_version";
-        test "$(modinfo -k "$kernel_version" -F license nvidia)" = 'Dual MIT/GPL'
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/verify-nvidia-module.sh open
