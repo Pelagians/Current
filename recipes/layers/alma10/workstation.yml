@@ -1,9 +1,0 @@
-modules:
-  - from-file: layers/shared/workstation-modern.yml
-
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - almalinux-release
-        - systemd-oomd

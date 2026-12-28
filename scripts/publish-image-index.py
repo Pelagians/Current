@@ -139,7 +139,7 @@ def channel():
             raise ValueError('Invalid pull request number')
         return 'pr-' + number
     if os.environ.get('GITHUB_REF_TYPE') == 'branch':
-        if ref == os.environ['CURRENT_DEFAULT_BRANCH']:
+        if ref == 'stable':
             return 'latest'
         tag = 'br-' + ref.replace('/', '_')
     else:

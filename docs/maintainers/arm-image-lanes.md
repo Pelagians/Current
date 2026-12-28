@@ -1,9 +1,8 @@
 # ARM64 image candidates
 
-The architecture split happens before the server/workstation split in CI.
-`build.yml` calls `build-architecture.yml` once for x86_64 and once for aarch64.
-The reusable workflow expands each architecture's server and workstation rows
-from the single shipped TSV manifest. x64 uses `ubuntu-latest`; ARM64 uses
+`build.yml` validates the recipes and renders both matrices from the shipped TSV
+manifest. It passes each matrix to `build-architecture.yml`. x64 uses
+`ubuntu-latest` and ARM64 uses
 `ubuntu-24.04-arm`. Builds run natively, with an explicit `platforms` entry in
 every recipe. There are 32 shared recipes for 60 native builds. CI passes exactly
 one `--platform` to each native build, avoiding cross-CPU emulation. Public tags
@@ -26,8 +25,7 @@ or an ARM installer ISO.
 
 ## Package differences
 
-ROCm installation is extracted into `layers/alma10/rocm.yml` and
-`layers/fedora/rocm.yml`, included by shared recipes with x64-only transactions.
+`layers/alma10/core.yml` and `layers/fedora/core.yml` install ROCm only on x64.
 ARM skips these transactions: Fedora ARM metadata includes rocm-smi but does not include the
 required rocminfo/rocm-hip-devel/rocm-opencl-devel set. The x64 package intent is
 preserved. Intel microcode and thermald installation is conditional on x86_64
@@ -38,17 +36,16 @@ The first 32-image CI run built 19 images successfully. It exposed three missing
 Alma ARM packages in the normal runtime repositories: Alma 9
 `mesa-vulkan-drivers`, and Alma 10 `loupe` and `fprintd-pam` (required by the
 native COSMIC greeter). Signed native builds exist in Alma's devel repository.
-The experimental ARM recipes use small distro/role-specific layers to install
-these packages before their normal shared transactions. Each transaction
-restricts devel to the required package names and direct missing subpackages
-(`glycin-loaders` or `fprintd`), verifies signatures with the base image's Alma
-key and leaves no repository configuration installed. These layers exit before package/repository changes on x64; Alma 10 servers acquire neither desktop dependency.
+GNOME now uses the managed Loupe Flatpak. On ARM, `alma9/core.yml` installs
+Mesa before the shared core, and `files/scripts/alma-cosmic.sh` installs
+`fprintd-pam` before enabling the COSMIC repository. These transactions
+restrict devel to the required packages, verify signatures and leave no
+repository configuration installed. Both skip the extra packages on x64.
 
 Alma [describes devel as a build dependency repository](https://wiki.almalinux.org/repos/AlmaLinux)
 and explicitly discourages runtime use. These ARM Alma lanes remain experimental
 pending an appropriate runtime package source and boot qualification. Successful
-candidate builds do not remove that limitation. Their architecture-guarded package layers are
-`alma9/arm-core.yml`, `alma10/arm-gnome.yml` and `alma10/arm-cosmic.yml`.
+candidate builds do not remove that limitation.
 
 Source inspection on 2026-09-30 confirmed:
 
@@ -63,14 +60,12 @@ Source inspection on 2026-09-30 confirmed:
 - Brave's ARM repository provides `brave-origin`; existing workstation app
   policy remains the same.
 
-Alma 9 and Alma 10's native NVIDIA repositories provide `nvidia-open-kmod`
-and matching driver/userspace packages for aarch64. Alma 9 additionally verifies
-that `modinfo -k <image-kernel> nvidia` resolves an open module after the kABI
-package scripts and depmod. NVIDIA's CUDA repository uses `sbsa`, rather than
-`aarch64`, in RHEL ARM paths and repository IDs; the bootstrap maps them explicitly.
+Alma 9 and Alma 10 use their native NVIDIA repositories for `nvidia-open-kmod`,
+the matching userspace driver and CUDA. Both verify that `modinfo -k <image-kernel> nvidia`
+resolves an open module after the kABI package scripts and depmod.
 
 Fedora ARM open images use Negativo17's native Fedora repository. Its current
-615 akmod source is open-only, and it supplies matching driver, workstation and
+akmod source is open-only, and it supplies matching driver, workstation and
 CUDA (`cuda` / `cuda-devel`, including nvcc) packages. This is an explicit ARM
 source contract. Fedora x64 open images retain their existing NVIDIA repository
 contract. The Fedora 44 NVIDIA SBSA repository itself still lacks the complete
@@ -85,13 +80,13 @@ Koji build using the installed kernel's signer. Downloaded package identities
 must match, and DNF verifies signatures with `localpkg_gpgcheck=True`. Subsequent
 transactions exclude kernel replacement: akmods must not pull a newer matched
 pair and replace the base kernel. Module flavour, all five module files and
-vermagic are verified before and after build-package cleanup. Open images retain
-`kernel-headers`, which the CUDA compiler requires; the installed SDK packages
-and nvcc version are checked after cleanup too. A compile-only CUDA probe verifies
+vermagic are verified before and after build-package cleanup. Both variants keep
+GCC and `kernel-headers`. ARM open also checks the installed SDK packages
+and nvcc version after cleanup. A compile-only CUDA probe verifies
 the host compiler and headers without requiring a GPU or a separate cuda-gcc RPM.
 
 Alma 9 ARM COSMIC also needs `fprintd-pam`, which is absent from Alma 9's ARM
-runtime and devel repositories. `alma9/arm-cosmic.yml` restricts a transaction to
+runtime and devel repositories. `files/scripts/alma-cosmic.sh` restricts a transaction to
 Rocky 9's signed native `fprintd`, `fprintd-pam` and `libfprint` packages from its
 devel repository. The native installation succeeds with signature checks;
 all other dependencies come from the image's normal repositories. No repository
@@ -151,8 +146,7 @@ bluebuild build --platform linux/arm64 --no-sign recipes/images/server/fedora/se
 The architecture tests exercise the actual rebase shell with isolated curl,
 fzf, uname and sudo stubs, including rejection of mismatched image names and
 selection of all four Fedora ARM R580 references, plus matrix validation,
-role/architecture filtering and the CUDA repository bootstrap with isolated
-curl/dnf/uname stubs.
+role/architecture filtering and the Alma open module license check.
 The workstation helper's separate tests are architecture independent.
 
 Local results on 2026-09-30, using native BlueBuild 0.9.37 and Podman:

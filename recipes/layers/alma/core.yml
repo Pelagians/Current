@@ -1,24 +1,14 @@
 ---
 modules:
-  # Alma/RHEL-family repository setup required before shared/core.yml installs
-  # common core tools that come from EPEL/CRB on EL-derived images.
   - type: dnf
     install:
       packages:
+        - dnf-plugins-core
         - epel-release
 
   - type: containerfile
     snippets:
       - RUN dnf -y config-manager --set-enabled crb
-
-  - type: dnf
-    remove:
-      packages:
-        - subscription-manager
-    install:
-      install-weak-deps: false
-      packages:
-        - dnf
 
   - type: dnf
     repos:
@@ -34,6 +24,4 @@ modules:
           packages:
             - tofu
 
-  - type: containerfile
-    snippets:
-      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/install-helm.sh
+  - from-file: layers/shared/core-base.yml

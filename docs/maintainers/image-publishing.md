@@ -43,8 +43,8 @@ index from mutable native tags or mix artifacts from different commits/runs.
 
 ## Channels and reruns
 
-Only the default `stable` branch advances `:latest`. Pull requests advance
-`:pr-<number>`; other branches advance `:br-<branch-with-slashes-replaced>`.
+Only `stable` advances `:latest`. Pull requests advance `:pr-<number>`.
+Manual builds of other branches advance `:br-<branch-with-slashes-replaced>`.
 Tag-triggered runs use a source-SHA channel. Each channel also gets `-amd64` /
 `-arm64` debug tags and an ARM compatibility repository alias. The publisher signs
 compatibility digests in their own repository because signature locations are

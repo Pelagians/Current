@@ -1,11 +1,12 @@
 modules:
+  - from-file: layers/shared/workstation-gnome.yml
+
   # Shared modern GNOME app delta used by the Alma 10 and Fedora lanes.
   - type: dnf
     install:
       install-weak-deps: false
       packages:
         - gnome-text-editor
-        - loupe
         - ptyxis
 
   - type: gnome-extensions

@@ -1,12 +1,16 @@
 """Exercise the shared include walker using temporary recipe trees."""
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import image_matrix as matrix
+import validate_image_recipes as validator
 
 
 class RecipeGraph(unittest.TestCase):
@@ -17,9 +21,12 @@ class RecipeGraph(unittest.TestCase):
             recipe = root / 'recipes/image.yml'
             layer = root / 'recipes/layers/shared.yml'
             recipe.write_text('modules:\n  - from-file: layers/shared.yml\n  - from-file: "recipes/layers/shared.yml" # repeat\n')
-            layer.write_text('modules: []\n')
+            layer.write_text('modules: [{type: files}, {from-file: layers/inner.yml}, {type: script}]')
+            inner = layer.with_name('inner.yml')
+            inner.write_text('modules: [{type: dnf}]')
             with patch.object(matrix, 'ROOT', root):
-                self.assertEqual(matrix.recipe_graph(recipe), [recipe, layer, layer])
+                steps = [(path, m['type']) for path, m in matrix.recipe_modules(recipe)]
+                self.assertEqual(steps, [(layer, 'files'), (inner, 'dnf'), (layer, 'script')] * 2)
 
     def test_cycles_missing_files_and_unsupported_paths_fail(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -31,7 +38,36 @@ class RecipeGraph(unittest.TestCase):
                                  ('unknown.yml', 'unsupported')]:
                 recipe.write_text(f'modules:\n  - from-file: {ref}\n')
                 with self.subTest(ref=ref), patch.object(matrix, 'ROOT', root), self.assertRaisesRegex(SystemExit, message):
-                    matrix.recipe_graph(recipe)
+                    list(matrix.recipe_modules(recipe))
+
+    def test_nested_setup_must_run_before_its_consumers(self):
+        row = next(row for row in matrix.load_rows() if row['image'] == 'alma9-cosmic')
+        for name, message in (('alma/core', 'alma/core.yml must precede'),
+                              ('alma/cosmic', 'alma/cosmic.yml must precede'),
+                              ('shared/workstation-common', 'install flatpak')):
+            with self.subTest(layer=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                shutil.copytree(matrix.ROOT / 'recipes', root / 'recipes')
+                layers = root / 'recipes/layers'
+                path = layers / (name + '.yml')
+                data = matrix.read_recipe(path)
+                steps = data['modules']
+                include = next(m for m in steps if 'from-file' in m)
+                steps.remove(include)
+                steps.insert(0, include)
+                path.write_text(yaml.safe_dump(data))
+                with patch.object(matrix, 'ROOT', root), patch.object(validator, 'ROOT', root), \
+                        patch.object(validator, 'LAYERS', layers), self.assertRaisesRegex(SystemExit, message):
+                    validator.validate_recipe(row, {'linux/amd64', 'linux/arm64'})
+
+    def test_r580_checks_follow_the_prebuilt_stream_install(self):
+        layer = matrix.ROOT / 'recipes/layers/alma9/nvidia-580.yml'
+        commands = [s for _, module in matrix.recipe_modules(layer) for s in module.get('snippets', [])]
+        stream, = (s for s in commands if 'module enable nvidia-driver:580' in s)
+        install, = (s for s in commands if 'dnf -y install' in s and 'nvidia-driver-cuda' in s)
+        verify, = (s for s in commands if 'verify-nvidia-module.sh 580' in s)
+        self.assertLess(commands.index(stream), commands.index(install))
+        self.assertLess(commands.index(install), commands.index(verify))
 
     def test_workstation_apps_cover_shared_roles_once(self):
         # Check direct selections across the actual recipe graph, including
@@ -64,15 +100,21 @@ class RecipeGraph(unittest.TestCase):
         for row in matrix.load_rows():
             if row['role'] != 'workstation':
                 continue
-            graph = matrix.recipe_graph(matrix.ROOT / row['recipe'])
-            selections = [line.strip()[2:] for path in graph for line in path.read_text().splitlines()
-                          if line.strip().startswith('- ')]
+            modules = [m for _, m in matrix.recipe_modules(matrix.ROOT / row['recipe'])]
+            packages = [pkg for m in modules for pkg in matrix.rpm_packages(m)]
+            apps = [app for m in modules for app in matrix.managed_flatpaks(m)]
+            selections = packages + apps
             with self.subTest(image=row['image']):
                 self.assertEqual([item for item in selections if item in monitors.values()],
                                  [monitors[row['environment']]])
                 for tool in ('zip', 'unzip', 'tar', 'gzip', 'bzip2', 'xz', 'zstd', '7zip'):
                     self.assertIn(tool, selections)
                 self.assertIn('org.gnome.DejaDup', selections)
+                self.assertIn('NetworkManager-openconnect', packages)
+                self.assertNotIn('openconnect-gui', packages)
+                self.assertEqual('NetworkManager-openconnect-gnome' in packages, row['environment'] != 'kde')
+                if row['environment'] == 'cosmic':
+                    self.assertIn('nm-connection-editor', packages)
                 if row['environment'] == 'kde':
                     self.assertIn('org.kde.isoimagewriter', selections)
                     printer = 'kde-print-manager' if row['platform'] == 'alma9' else 'plasma-print-manager'
@@ -85,7 +127,6 @@ class RecipeGraph(unittest.TestCase):
                 with self.subTest(image=row['image'], role=role):
                     matches = [item for item in selections if item in options]
                     self.assertEqual(len(matches), 1, matches)
-            apps = [item for item in selections if item.startswith(('app.', 'com.', 'dev.', 'io.', 'it.', 'net.', 'org.'))]
             retired = {'com.usebottles.bottles', 'net.nokyan.Resources',
                        'io.github.flattool.Ignition', 'io.github.giantpinkrobots.flatsweep'}
             self.assertFalse(retired.intersection(apps), row['image'])

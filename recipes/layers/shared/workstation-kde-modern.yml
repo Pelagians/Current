@@ -8,3 +8,5 @@ modules:
         - plasma-print-manager
         - kf6-kwallet
         - konsole
+
+  - from-file: layers/shared/workstation-kde.yml

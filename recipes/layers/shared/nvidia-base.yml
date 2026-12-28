@@ -21,11 +21,7 @@ modules:
       - RUN dnf -y --enablerepo "nvidia-container-toolkit" install nvidia-container-toolkit nvidia-container-toolkit-base libnvidia-container-tools libnvidia-container1
       - RUN chmod 0755 /usr/local/libexec/current/current-pcp-nvidia-pmda-apply
       - RUN ldconfig
-
-  - type: systemd
-    system:
-      enabled:
-        - current-pcp-nvidia-pmda-apply.service
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/configure-units.sh enable current-pcp-nvidia-pmda-apply.service
 
   - type: kargs
     kargs:

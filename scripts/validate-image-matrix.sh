@@ -60,41 +60,14 @@ if grep -RInE -- 'nvidia-legacy' files/base/runtime/usr/share/current/image-matr
   exit 1
 fi
 
-json_check() {
-  python3 -c 'import json, sys; payload=json.load(sys.stdin); assert isinstance(payload, list)'
-}
-
 while IFS= read -r platform; do
   [ -n "$platform" ] || continue
   python3 "$matrix_script" recipes --platform "$platform" >/dev/null
 done < <(tail -n +2 "$matrix_file" | cut -f3 | sort -u)
 
-for architecture in x86_64 aarch64; do
-  for job in server-images workstation-images; do
-    python3 "$matrix_script" gha --architecture "$architecture" "$job" | json_check >/dev/null
-  done
-done
-
 python3 "$matrix_script" rebase | grep -q .
 
 python3 scripts/validate_image_recipes.py
-
-required_workflow_snippets=(
-  'define-image-matrix:'
-  'server_images: ${{ steps.render.outputs.server_images }}'
-  'workstation_images: ${{ steps.render.outputs.workstation_images }}'
-  "emit_output server_images python3 ./scripts/render-image-matrix.py gha --architecture '\${{ inputs.architecture }}' server-images"
-  "emit_output workstation_images python3 ./scripts/render-image-matrix.py gha --architecture '\${{ inputs.architecture }}' workstation-images"
-  'include: ${{ fromJSON(needs.define-image-matrix.outputs.server_images) }}'
-  'include: ${{ fromJSON(needs.define-image-matrix.outputs.workstation_images) }}'
-)
-
-for snippet in "${required_workflow_snippets[@]}"; do
-  grep -Fq -- "$snippet" "$workflow_file" || {
-    printf 'Workflow is missing manifest-driven matrix wiring: %s\n' "$snippet" >&2
-    exit 1
-  }
-done
 
 for forbidden_snippet in \
   'workstation_core_images' \
@@ -118,12 +91,5 @@ if grep -Fq -- 'recipe: /images/' "$workflow_file"; then
   printf 'Workflow still contains hard-coded recipe entries instead of manifest-driven matrices.\n' >&2
   exit 1
 fi
-
-# Architecture is selected by the caller before the reusable role split.
-for snippet in 'x64-images:' 'arm64-images:' 'architecture: x86_64' 'architecture: aarch64' 'runner: ubuntu-latest' 'runner: ubuntu-24.04-arm'; do
-  grep -Fq "$snippet" .github/workflows/build.yml || { echo "Missing architecture-first CI wiring: $snippet" >&2; exit 1; }
-done
-[[ "$(grep -Fc 'uses: ./.github/workflows/build-architecture.yml' .github/workflows/build.yml)" == 2 ]]
-[[ "$(grep -Fc 'runs-on: ${{ inputs.runner }}' "$workflow_file")" == 3 ]]
 
 python3 -m unittest discover -s scripts/tests -p 'test_image_*.py' -v

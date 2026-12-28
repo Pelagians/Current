@@ -4,6 +4,7 @@
 Only fixed executable, lock and state paths in a temporary helper copy are substituted.
 The production helper deliberately exposes no environment-variable root hooks.
 """
+from functools import cache
 import itertools
 import json
 import os
@@ -11,25 +12,27 @@ from pathlib import Path
 import shlex
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
-HELPER = ROOT / 'files/flatpak/cleanup/usr/libexec/current-flatpak-system-maintenance'
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from image_matrix import ROOT, load_rows, managed_flatpaks, recipe_modules
+HELPER = ROOT / 'files/flatpak/base/usr/libexec/current-flatpak-system-maintenance'
 WRAPPER = ROOT / 'files/flatpak/base/etc/profile.d/flatpak-user-default.sh'
 RECIPES = ROOT / 'files/justfiles/usr/share/current/just/update.just'
 POLICY = ROOT / 'files/flatpak/base/usr/share/polkit-1/rules.d/00-current-flatpak.rules'
 LEGACY = ROOT / 'files/flatpak/base/usr/share/current/workstation/legacy-desktop-flatpaks'
 
 
+@cache
 def defaults(desktop):
-    layers = ['base', desktop]
-    if desktop == 'gnome-legacy':
-        layers.append('gnome')
-    return sorted(line.strip()[2:] for layer in layers
-                  for line in (ROOT / f'recipes/layers/shared/flatpak-{layer}.yml').read_text().splitlines()
-                  if line.startswith('          - '))
+    platform = 'alma9' if desktop == 'gnome-legacy' else 'fedora'
+    image = f"{platform}-{desktop.removesuffix('-legacy')}"
+    recipe = next(row['recipe'] for row in load_rows() if row['image'] == image)
+    return sorted(app for _, module in recipe_modules(ROOT / recipe) for app in managed_flatpaks(module))
+
 
 MOCK = r'''#!/usr/bin/python3
 import json, os, signal, sys, time

@@ -7,26 +7,19 @@ Workstation is the operator desktop and laptop role. GNOME, COSMIC and KDE Plasm
 All workstation recipes build in this order:
 
 1. distro core stack
-2. `layers/shared/flatpak-base.yml`
-3. `layers/shared/workstation-common.yml`
-4. distro workstation drift
+2. `layers/shared/workstation-common.yml` installs the common packages
+3. `layers/shared/flatpak-base.yml` configures Flatpak within the common layer
+4. `layers/alma9/workstation.yml` or `layers/shared/workstation-modern.yml` adds platform packages
 5. environment layer
 6. optional workstation NVIDIA layer when applicable
 
-Alma 10 and Fedora add one more shared layer in the middle:
-
-- `layers/shared/workstation-modern.yml` after `workstation-common`
-- `layers/shared/workstation-gnome-modern.yml` for GNOME images after `workstation-gnome.yml`
-
 ## Flatpak layering
 
-Flatpak ownership is split from session ownership:
-
-- `flatpak-base` owns Flatpak packages, user `flathub`, hidden admin-managed `org-system`, shared managed apps, policy payloads, cleanup/repair helper inclusion, and the graphical session environment import hook.
-- `flatpak-gnome` owns GNOME portal backend packages, explicit GNOME portal selection, and GNOME-specific system Flatpaks.
-- `flatpak-gnome-legacy` owns only the Alma 9 GNOME Flatpak app delta for apps that are native RPMs on modern GNOME lanes.
-- `flatpak-cosmic` owns COSMIC portal backend packages, explicit COSMIC portal selection, and COSMIC Flatpak remotes.
-- `flatpak-kde` owns the KDE and GTK portal backends and KDE media Flatpaks.
+- `flatpak-base` owns user `flathub`, hidden admin-managed `org-system`, shared managed apps, policy payloads, cleanup/repair helper inclusion, and the graphical session environment import hook.
+- `workstation-gnome` owns GNOME portal backend packages, explicit GNOME portal selection, and GNOME-specific system Flatpaks.
+- `alma9/gnome.yml` owns the Alma 9 GNOME Flatpak app delta for apps that are native RPMs on modern GNOME lanes.
+- `workstation-cosmic` owns COSMIC portal backend packages, explicit COSMIC portal selection, and COSMIC Flatpak remotes.
+- `workstation-kde` owns the KDE portal backend and KDE media Flatpaks.
 
 The shared Flatpak baseline supplies Déjà Dup for personal backups across
 desktop switches. GNOME Disks and COSMIC Storage already restore images to
@@ -50,56 +43,21 @@ records the managed IDs in `/var/lib/current-flatpak-defaults` after success.
 An unsuccessful removal keeps the previous list for a retry. Images predating
 that file use `/usr/share/current/workstation/legacy-desktop-flatpaks` for
 their first comparison. This migration list covers desktop-specific defaults,
-including the three Alma 9 GNOME replacements. It excludes the shared baseline.
-
-## Workstation common orchestration
-
-`workstation-common.yml` should stay small. It is an orchestrator, not a dumping ground.
-
-It includes:
-
-- `workstation-substrate.yml`: shared desktop, hardware, input, audio, printing, scanning, camera, language, and base workstation package substrate
-- `workstation-media.yml`: shared distro-native VAAPI/media runtime packages; distro/vendor-specific diagnostics and backends stay in distro or driver layers
-- `workstation-admin-tools.yml`: workstation-only diagnostics, storage, network, and admin utilities
-- `workstation-policy.yml`: graphical target, display-manager reconciliation, and workstation sleep policy
-- `workstation-user-tools.yml`: opinionated user-facing workstation tooling such as Homebrew and Brave Origin
-
-This prevents GNOME, COSMIC and KDE Plasma from duplicating the same substrate while keeping workstation product opinions visible and reviewable.
+including Loupe, Text Editor and Ptyxis. It excludes the shared baseline.
 
 ## Brave Origin
 
 Brave Origin is intentionally shipped in workstation images from the RPM repository because it is not available through Flathub.
 
-That is a product opinion, not an accidental dependency. Keep it in `workstation-user-tools.yml` so the opinion stays explicit. The same layer owns the bootc `/opt` compatibility tmpfiles rule that recreates `/var/opt/brave.com -> /usr/lib/opt/brave.com` on boot, because Brave still expects its vendor payload at `/opt/brave.com` while bootc deployments expose package-owned `/opt` content through `/usr/lib/opt`.
+That is a product opinion, not an accidental dependency. Keep it in `workstation-common.yml` so the opinion stays explicit. The same layer owns the bootc `/opt` compatibility tmpfiles rule that recreates `/var/opt/brave.com -> /usr/lib/opt/brave.com` on boot, because Brave still expects its vendor payload at `/opt/brave.com` while bootc deployments expose package-owned `/opt` content through `/usr/lib/opt`.
 
 ## GNOME layering
 
-GNOME workstation is:
+`alma9/gnome.yml` and `shared/workstation-gnome-modern.yml` both include `shared/workstation-gnome.yml` first.
 
-- `flatpak-base`
-- `workstation-common`
-- optional `workstation-modern`
-- distro workstation drift
-- `workstation-gnome`, which includes `flatpak-gnome`
-- optional `workstation-gnome-modern`
-- distro-specific GNOME drift where needed
-
-Alma 9 keeps its extra GNOME delta in `recipes/layers/alma9/gnome.yml`; its modern app Flatpaks are isolated in `recipes/layers/shared/flatpak-gnome-legacy.yml`.
-
-Alma 10 keeps only shell-version-specific dconf drift in `recipes/layers/alma10/gnome.yml`.
-
-Fedora no longer needs a dedicated GNOME layer because the shared GNOME layers already cover its supported delta.
+Alma 10 and Fedora share the native Ptyxis favorite and Ctrl+Alt+T shortcut.
 
 ## COSMIC layering
-
-COSMIC workstation is:
-
-- `flatpak-base`
-- `workstation-common`
-- optional `workstation-modern`
-- distro workstation drift
-- distro COSMIC source layer (`alma/cosmic.yml` or `fedora/cosmic.yml`)
-- `workstation-cosmic`, which includes `flatpak-cosmic`
 
 COSMIC-specific behavior such as greeter wiring, session bits, common packages, validation, and COSMIC markers stays under `recipes/layers/shared/workstation-cosmic.yml` and `files/cosmic/**`. Alma-specific COPR source setup and selected COPR applets stay in `recipes/layers/alma/cosmic.yml`; Fedora keeps only native COSMIC config drift in `recipes/layers/fedora/cosmic.yml`.
 
@@ -113,21 +71,19 @@ backend. Gwenview, Haruna, ISO Image Writer, Kamoso and Okular
 use the managed Flathub remote.
 
 Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
-Plasma 6 before `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
+Plasma 6. Each includes `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
 and compositor into separate packages. The common layer adds SDDM with KWin,
-the shell, settings, device controls and the `kde/shared` marker. Its
-`flatpak-kde.yml` include checks the vendor portal selection and installs the
-GTK settings fallback.
+the shell, settings, device controls and the `kde/shared` marker. It
+checks the vendor portal selection. The common workstation provides the GTK fallback.
 
 ## NVIDIA workstation extras
 
-`recipes/layers/shared/nvidia-workstation.yml` remains the shared workstation-display NVIDIA add-on for all three environments.
+`recipes/layers/alma/nvidia-workstation.yml` and `recipes/layers/fedora/nvidia-workstation.yml` provide NVIDIA display extras for all three environments.
 
-Alma 9 also adds `libva-utils` in `recipes/layers/alma9/workstation.yml` because EPEL 9 provides `vainfo` there while current EPEL 10 metadata does not. Keep the shared `workstation-media.yml` layer limited to media runtime packages available across supported workstation lanes.
+Alma 9 also adds `libva-utils` in `recipes/layers/alma9/workstation.yml` because EPEL 9 provides `vainfo` there while current EPEL 10 metadata does not. Keep the shared media section of `workstation-common.yml` limited to media runtime packages available across supported workstation lanes.
 
-Alma 9 NVIDIA workstations add `recipes/layers/alma9/nvidia-workstation.yml` for the EPEL `libva-nvidia-driver` VAAPI backend. That layer is deliberately not included by the Alma 9 NVIDIA server recipe.
-
-That keeps display/session and browser/media NVIDIA extras separate from the core lane plumbing in the shared NVIDIA layers.
+All NVIDIA workstations install `libva-nvidia-driver` with the display packages.
+Driver selection stays per device so mixed-GPU systems can use their integrated GPU.
 
 ## Display-manager ownership across rebases
 
@@ -179,9 +135,8 @@ evidence, session persistence analysis, contamination tests and pending release 
 
 ## ARM candidates
 
-The same workstation reconciliation and desktop layers apply to ARM64. CPU
-architecture is selected before role in CI, while the destination desktop marker
-retains its existing contract. Intel microcode/thermald are installed only for
-x86_64, and shared ROCm source/install layers execute only on x64. See
+The same workstation reconciliation, desktop layers and desktop marker apply
+to ARM64. Intel microcode/thermald are installed only for
+x86_64, and ROCm transactions run only on x64. See
 [ARM image candidates](arm-image-lanes.md) for the initial lane set and pending
 build/boot qualification.

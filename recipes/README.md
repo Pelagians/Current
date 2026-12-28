@@ -25,7 +25,7 @@ recipes/images/
     fedora/
 ```
 
-CI selects architecture first, then server/workstation role. Both architectures
+CI runs one matrix per architecture. Both architectures
 use the same recipes under `images/server/` and `images/workstation/`, with
 explicit platform declarations and architecture-specific package transactions.
 See [ARM candidate status](../docs/maintainers/arm-image-lanes.md).
@@ -38,7 +38,7 @@ Supported published tags are short and come from the shipped image matrix rather
 
 ## How images relate
 
-- Every recipe builds from an explicit distro core plus the shared admin/operator overlay carried through `shared/core.yml`.
+- Every recipe builds from a distro core that includes `shared/core-base.yml`.
 - Workstation recipes build from an explicit distro core plus the shared workstation and environment layers.
 - Fedora has both workstation and server recipes.
 - The machine-readable support contract lives in `files/base/runtime/usr/share/current/image-matrix.tsv`.

@@ -1,7 +1,7 @@
 ---
 modules:
-  # Shared package location for Ceph/RBD host kernel modules and LVM
-  # userspace needed by a Ceph operator on storage-capable server nodes.
+  # Server-only Ceph/RBD kernel modules and LVM tools. The cluster operator
+  # manages storage devices at runtime.
   - type: dnf
     install:
       install-weak-deps: false

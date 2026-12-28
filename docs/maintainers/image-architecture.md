@@ -2,7 +2,7 @@
 
 The support contract is `files/base/runtime/usr/share/current/image-matrix.tsv`.
 It describes 60 native builds across 32 public image families. Shared recipes
-select CPU-specific package work explicitly; CI selects architecture before role.
+select CPU-specific packages. CI uses one matrix per architecture.
 
 ## Where to edit
 
@@ -10,18 +10,16 @@ select CPU-specific package work explicitly; CI selects architecture before role
 | --- | --- |
 | Supported image/platform/desktop/driver combinations | Shipped TSV manifest |
 | Image composition and OCI platforms | `recipes/images/server/<platform>/` or `recipes/images/workstation/<environment>/<platform>/` |
-| Low-level baseline, payloads and command surface | `recipes/layers/shared/core-base.yml` |
+| Base packages, operator tools, payloads and Distrobox links | `recipes/layers/shared/core-base.yml` |
 | Distro repository setup | `recipes/layers/alma/core.yml` and version/platform layers |
-| Cross-distro operator tools and Distrobox compatibility links | `recipes/layers/shared/core.yml` |
-| Individual capabilities | `recipes/layers/features/` |
 | Workstation policy and desktop implementations | `recipes/layers/shared/workstation-*.yml` and matching `files/` trees |
 | Native build split and publishing gates | `.github/workflows/build.yml`, `build-architecture.yml`, `scripts/publish-image-index.py` |
 
 [Runtime contracts](runtime-contracts.md) define layer ownership and safeguards.
 [Workstation layering](workstation-layering.md) records desktop/distro exceptions.
 Keep one owner for shared packages and payloads; platform layers should carry
-actual drift. Ceph's common payload (`features/ceph.yml`) applies to all images;
-its host package transaction (`features/ceph-host.yml`) applies once per server.
+actual drift. Ceph's common payload (`shared/core-base.yml`) applies to all images;
+its host package transaction (`shared/server.yml`) applies once per server.
 
 ## Manifest and naming
 
@@ -55,8 +53,8 @@ TSV formats and native CPU filtering.
 
 The 32 recipes declare their supported OCI platforms. Each CI build restricts
 the recipe to one native platform. The publisher combines all 60 native outputs
-into verified, signed indexes and preserves ARM repository aliases. Branch-head
-and PR-merge candidates both build; branch-tag publishing remains enabled.
+into verified, signed indexes and preserves ARM repository aliases. PRs and
+pushes to `stable` build automatically. Other branches build on manual dispatch.
 
 See [publishing](image-publishing.md) for digest/signature and channel gates,
 [ARM lanes](arm-image-lanes.md) for package differences and qualification status,

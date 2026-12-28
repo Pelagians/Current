@@ -1,6 +1,5 @@
 modules:
   - from-file: layers/shared/nvidia-base.yml
-  - from-file: layers/shared/nvidia-cuda.yml
 
   - type: dnf
     install:

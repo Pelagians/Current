@@ -1,5 +1,5 @@
 modules:
-  - from-file: layers/shared/nvidia-common.yml
+  - from-file: layers/alma/nvidia-common.yml
   - from-file: layers/shared/nvidia-open-common.yml
 
   - type: dnf
@@ -10,3 +10,7 @@ modules:
         - nvidia-driver
         - nvidia-driver-cuda
         - cuda-toolkit
+
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/verify-nvidia-module.sh open
