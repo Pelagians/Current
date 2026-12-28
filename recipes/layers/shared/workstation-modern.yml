@@ -12,6 +12,7 @@ modules:
         - bind-utils
         - bluez-cups
         - brcmfmac-firmware
+        - glx-utils
         - google-noto-sans-cjk-fonts
         - hidapi
         - ifuse
@@ -20,6 +21,7 @@ modules:
         - iwlegacy-firmware
         - jetbrains-mono-fonts-all
         - libcamera-v4l2
+        - libglvnd-opengl
         - libertas-firmware
         - libgphoto2
         - libimobiledevice
@@ -35,9 +37,6 @@ modules:
         - nxpwireless-firmware
         - plymouth-plugin-script
         - powertop
-        - qt6-qtbase
-        - qt6-qtbase-gui
-        - qt6-qtdeclarative
         - realmd
         - realtek-firmware
         - sssd

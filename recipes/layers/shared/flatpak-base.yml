@@ -28,6 +28,7 @@ modules:
           # Common shared app baseline. Runtime dependencies are installed by
           # Flatpak, including hardware-appropriate runtime extensions.
           - com.github.marhkb.Pods
+          - com.github.tchx84.Flatseal
           - io.github.dvlv.boxbuddyrs
           - io.github.flattool.Warehouse
           - it.mijorus.gearlever

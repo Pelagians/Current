@@ -61,13 +61,14 @@ done''',
                 self.assertNotIn('nvidia-settings', calls)
                 if license:
                     self.assertIn(f'akmod {repo} {license}', calls)
+                    self.assertIn(f'verify {variant}-akmod', calls)
                     self.assertIn(f'https://negativo17.org/repos/{repo}.repo', calls)
                     self.assertNotIn(repo + '.repo', remaining)
                 else:
                     self.assertIn('/fedora44/x86_64/cuda-fedora44.repo', calls)
                     self.assertIn(f'dnf config-manager setopt {repo}.enabled=0', calls)
                     self.assertIn(f'--enablerepo={repo} install kmod-nvidia-open-dkms nvidia-open '
-                                  'nvidia-driver nvidia-driver-cuda cuda-toolkit', calls)
+                                  'nvidia-driver nvidia-driver-cuda\n', calls)
                     self.assertNotIn('akmod', calls)
                     self.assertIn('cuda.repo', remaining)
                     self.assertIn('verify open-dkms', calls)
@@ -222,40 +223,39 @@ else printf '%s SMP preempt mod_unload aarch64' "$TEST_KERNEL"; fi
         self.assertNotEqual(self.modules(missing=True).returncode, 0)
         self.assertNotEqual(self.modules(wrong_kernel=True).returncode, 0)
 
-
-    def test_cleanup_preserves_cuda_compiler_headers_and_checks_retained_sdk(self):
-        cleanup = BODY
-        for variant in ('580', 'open'):
-            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as directory:
-                tmp = Path(directory)
-                for name, script in {
-                    'dnf': 'printf "dnf %s\\n" "$*" >> "$TEST_DIR/calls"\n',
-                    'rpm': 'if [[ "$*" == *kernel-core* ]]; then printf kernel-test; else printf "rpm %s\\n" "$*" >> "$TEST_DIR/calls"; fi\n',
-                    'nvcc': 'if [[ "$1" == -c ]]; then echo object > "$4"; fi\nprintf "nvcc %s\\n" "$*" >> "$TEST_DIR/calls"\n',
-                }.items():
-                    file = tmp / name; file.write_text('#!/bin/bash\n' + script); file.chmod(0o755)
-                env = dict(os.environ, CURRENT_NVIDIA_VARIANT=variant, TEST_DIR=str(tmp),
-                           PATH=str(tmp) + ':' + os.environ['PATH'])
-                body = cleanup.replace('/usr/bin/nvcc', str(tmp / 'nvcc'))
-                result = subprocess.run(['bash', '-euo', 'pipefail', '-c',
-                                         body + '\nkernel_version=kernel-test; verify_modules() { :; }; cleanup_build_packages'],
-                                        env=env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                calls = (tmp / 'calls').read_text()
-                self.assertIn('dnf -y remove akmod-nvidia akmods kernel-devel\n', calls)
-                self.assertNotIn('kernel-headers', calls)
-                self.assertEqual('rpm -q cuda cuda-devel cuda-nvcc' in calls, variant == 'open')
-                self.assertEqual('nvcc -c ' in calls, variant == 'open')
-                self.assertEqual('nvcc --version' in calls, variant == 'open')
+    def test_arm_akmod_keeps_the_driver_and_headers_without_the_sdk(self):
+        stubs = """
+CURRENT_NVIDIA_VARIANT=open
+repo=fedora-nvidia
+install_kernel_headers() { kernel_version=kernel-test; kernel_guard=kernel; }
+dnf() { echo "dnf $*"; }
+rpm() { echo kernel-test; }
+akmods() { :; }
+depmod() { :; }
+verify_modules() { echo verified; }
+build_akmod
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            builder = Path(directory) / 'akmodsbuild'
+            builder.touch()
+            body = BODY.replace('/usr/sbin/akmodsbuild', str(builder)).replace('/var/tmp', directory + '/tmp')
+            result = subprocess.run(['bash', '-c', body + stubs], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('install nvidia-driver nvidia-persistenced nvidia-driver-cuda\n', result.stdout)
+        self.assertFalse({'cuda', 'cuda-devel', 'cuda-toolkit'}.intersection(result.stdout.split()))
+        self.assertEqual(result.stdout.splitlines()[-2:], ['dnf -y remove akmod-nvidia akmods kernel-devel', 'verified'])
 
 
 class InstalledModule(unittest.TestCase):
     def check_module(self, variant, **changes):
+        legacy = variant.startswith('580')
         kernel = {'580': '5.14.0-741.27.1.el9_9.x86_64', 'open': '6.12.0-test.el10.aarch64',
-                  'open-dkms': '7.3.11-300.fc45.x86_64'}[variant]
-        driver = '580.196.11' if variant == '580' else '620.70.10'
+                  'open-dkms': '7.3.11-300.fc45.x86_64'}.get(variant, '7.3.11-300.fc45.aarch64')
+        driver = '580.196.11' if legacy else '620.70.10'
         env = dict(os.environ, KERNEL=kernel, DRIVER=driver, VERSION=driver,
-                   LICENSE='NVIDIA' if variant == '580' else 'Dual MIT/GPL',
+                   LICENSE='NVIDIA' if legacy else 'Dual MIT/GPL',
+                   indexed=kernel if variant.endswith('-akmod') else '',
+                   RUNTIME='present',
                    PACKAGES='kmod-nvidia-580.196.11-5.14.0-741.27.1',
                    MAGIC=kernel + ' SMP', VARIANT=variant)
         env.update(changes)
@@ -265,6 +265,10 @@ rpm() {
     '-q kernel-core') echo "$KERNEL" ;;
     '-q nvidia-driver') echo "$DRIVER" ;;
     '-qa --queryformat') echo "$PACKAGES" ;;
+    '-q --whatprovides')
+      [[ "$RUNTIME" == present && "$*" == *nvidia-smi* && "$*" == *nvidia-ctk* &&
+         "$*" == *nvidia.icd* && "$*" == *libcuda.so.1* && "$*" == *libnvidia-ml.so.1* &&
+         "$*" == *libnvidia-opencl.so.1* && "$*" == *libOpenCL.so.1* ]] ;;
     *) return 1 ;;
   esac
 }
@@ -288,13 +292,13 @@ modinfo() {
                               text=True, capture_output=True)
 
     def test_module_must_match_driver_and_license(self):
-        for variant in ('580', 'open', 'open-dkms'):
+        for variant in ('580', 'open', 'open-dkms', 'open-akmod', '580-akmod'):
             with self.subTest(variant=variant):
                 result = self.check_module(variant)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                for change in ({'VERSION': ''}, {'VERSION': '570.01'}, {'LICENSE': 'incorrect'}):
+                for change in ({'VERSION': ''}, {'VERSION': '570.01'}, {'LICENSE': 'incorrect'}, {'RUNTIME': 'missing'}):
                     self.assertNotEqual(self.check_module(variant, **change).returncode, 0)
-        for variant in ('580', 'open-dkms'):
+        for variant in ('580', 'open-dkms', 'open-akmod', '580-akmod'):
             self.assertNotEqual(self.check_module(variant, MAGIC='other-kernel SMP').returncode, 0)
 
     def test_r580_requires_prebuilt_without_dkms(self):

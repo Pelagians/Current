@@ -9,5 +9,5 @@ modules:
         RUN dnf -y install
         --exclude='kernel-debug*' --exclude='kernel-debug-core*'
         --exclude='kernel-debug-modules*' --exclude='kernel-debug-modules-extra*'
-        nvidia-driver nvidia-driver-cuda cuda-toolkit-12-6
+        nvidia-driver nvidia-driver-cuda
       - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/verify-nvidia-module.sh 580

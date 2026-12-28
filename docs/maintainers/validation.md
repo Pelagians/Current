@@ -30,7 +30,7 @@ Booted tests remain required by [workstation rebase qualification](workstation-r
 
 The image-matrix validator runs architecture, publication/CPU-transaction and isolated Fedora NVIDIA regressions, plus recipe-graph, download and Distrobox link fixtures. They check the native
 rebase picker, legacy matrix compatibility, explicit platforms, and architecture
-before role in CI. NVIDIA tests execute the actual header selection and module checks with temporary package/network stubs, including signed fallback, wrong package identity, signature rejection matching kernel modules, and retaining CUDA compiler headers during cleanup. Native ARM build/boot qualification is tracked in
+before role in CI. NVIDIA tests use temporary package and network stubs to check signed header fallback, package identity, signature rejection, matching kernel modules and the host GPU runtime. Native ARM build/boot qualification is tracked in
 [ARM candidate status](arm-image-lanes.md). Publication fixtures cover missing,
 duplicate and stale native artifacts, source/platform validation, invalid indexes,
 signing failures, channel isolation and signing all indexes/aliases before any

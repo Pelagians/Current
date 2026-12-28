@@ -59,15 +59,13 @@ Source inspection on 2026-09-30 confirmed:
 - Brave's ARM repository provides `brave-origin`; existing workstation app
   policy remains the same.
 
-Alma 9 and Alma 10 use their native NVIDIA repositories for `nvidia-open-kmod`,
-the matching userspace driver and CUDA. Both verify that `modinfo -k <image-kernel> nvidia`
+Alma 9 and Alma 10 use their native NVIDIA repositories for `nvidia-open-kmod`
+and the matching userspace driver. Both verify that `modinfo -k <image-kernel> nvidia`
 resolves an open module after the kABI package scripts and depmod.
 
-Fedora ARM open images use Negativo17's native Fedora repository. Its current
-akmod source is open-only, and it supplies matching driver, workstation and
-CUDA (`cuda` / `cuda-devel`, including nvcc) packages. This is an explicit ARM
-source contract. Fedora x64 open images retain their existing NVIDIA repository
-contract. The Fedora 44 NVIDIA SBSA repository itself still lacks the complete
+Fedora ARM open images use Negativo17's native Fedora repository for the open
+akmod source, matching driver and workstation packages. Fedora x64 open images
+use NVIDIA's CUDA repository. The Fedora 44 NVIDIA SBSA repository still lacks the complete
 driver set. NVIDIA's upstream open modules support aarch64 and Turing or later
 GPUs; CPU support alone does not qualify every ARM board or GPU combination.
 
@@ -80,9 +78,8 @@ must match, and DNF verifies signatures with `localpkg_gpgcheck=True`. Subsequen
 transactions exclude kernel replacement: akmods must not pull a newer matched
 pair and replace the base kernel. Module flavour, all five module files and
 vermagic are verified before and after build-package cleanup. Both variants keep
-GCC and `kernel-headers`. ARM open also checks the installed SDK packages
-and nvcc version after cleanup. A compile-only CUDA probe verifies
-the host compiler and headers without requiring a GPU or a separate cuda-gcc RPM.
+GCC and `kernel-headers`. NVIDIA images verify the driver libraries, OpenCL,
+`nvidia-smi` and `nvidia-ctk` offline. Development containers supply the CUDA SDK.
 
 Alma 9 ARM COSMIC also needs `fprintd-pam`, which is absent from Alma 9's ARM
 runtime and devel repositories. `files/scripts/alma-cosmic.sh` restricts a transaction to

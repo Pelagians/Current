@@ -113,12 +113,10 @@ modules:
 
         # Diagnostics, admin tools and developer utilities.
         - blktrace
-        - bpftool
         - cifs-utils
         - cryptsetup
         - dracut-network
         - firewalld
-        - flatseal
         - kernel-tools
         - lsof
         - mdadm
@@ -138,7 +136,6 @@ modules:
         - time
         - traceroute
         - tuned
-        - vulkan-validation-layers
         - ntfs-3g
         - btrfs-progs
         - exfatprogs
