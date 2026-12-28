@@ -25,10 +25,9 @@ or an ARM installer ISO.
 
 ## Package differences
 
-`layers/alma10/core.yml` and `layers/fedora/core.yml` install ROCm only on x64.
-ARM skips these transactions: Fedora ARM metadata includes rocm-smi but does not include the
-required rocminfo/rocm-hip-devel/rocm-opencl-devel set. The x64 package intent is
-preserved. Intel microcode and thermald installation is conditional on x86_64
+`layers/alma10/core.yml` and `layers/fedora/core.yml` install ROCm diagnostics
+and OpenCL only on x64. AI containers supply HIP and machine learning libraries.
+Intel microcode and thermald installation is conditional on x86_64
 in the shared workstation substrate. Required ARM packages are not silently
 skipped by a broad package fallback.
 
