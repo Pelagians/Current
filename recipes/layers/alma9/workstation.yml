@@ -1,15 +1,12 @@
 ---
 modules:
-  - from-file: layers/shared/flatpak-base.yml
   - from-file: layers/shared/workstation-common.yml
 
   - type: dnf
     install:
       install-weak-deps: false
       packages:
-        - almalinux-release
         - google-noto-cjk-fonts-common
         - google-noto-fonts-common
         - libva-utils
-        - systemd-oomd
         - xorg-x11-utils

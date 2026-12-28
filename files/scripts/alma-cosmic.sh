@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-. /usr/share/current/os-release-meta.env
-[[ "$DISTRO_ID" == almalinux ]]
+. /etc/os-release
+[[ "$ID" == almalinux ]]
+major="${VERSION_ID%%.*}"
 arch="$(uname -m)"
 case "$arch" in x86_64|aarch64) ;; *) echo "Unsupported COSMIC architecture: $arch" >&2; exit 1 ;; esac
-case "$EL_MAJOR" in
+case "$major" in
   9) target=epel-9 ;;
   10) target=rhel+epel-10 ;;
-  *) echo "Unsupported EL major for COSMIC: $EL_MAJOR" >&2; exit 1 ;;
+  *) echo "Unsupported EL major for COSMIC: $major" >&2; exit 1 ;;
 esac
 
 # The greeter needs fprintd-pam, missing from Alma's ARM runtime repositories.
 if [[ "$arch" == aarch64 ]]; then
   packages=(fprintd fprintd-pam)
-  if [[ "$EL_MAJOR" == 9 ]]; then
+  if [[ "$major" == 9 ]]; then
     repo=current-rocky-arm-fprint
     base=https://dl.rockylinux.org/pub/rocky/9/devel/aarch64/os/
     key=https://dl.rockylinux.org/pub/rocky/RPM-GPG-KEY-Rocky-9
@@ -34,7 +35,7 @@ if [[ "$arch" == aarch64 ]]; then
 fi
 
 dnf -y copr enable ligenix/enterprise-cosmic "${target}-${arch}"
-if [[ "$EL_MAJOR" != 9 ]]; then exit 0; fi
+if [[ "$major" != 9 ]]; then exit 0; fi
 
 # EL9 provides pop-icon-theme but lacks the two signed noarch assets below.
 repo=current-el9-cosmic-assets

@@ -7,24 +7,19 @@ Workstation is the operator desktop and laptop role. GNOME, COSMIC and KDE Plasm
 All workstation recipes build in this order:
 
 1. distro core stack
-2. `layers/shared/flatpak-base.yml`
-3. `layers/shared/workstation-common.yml`
-4. distro workstation drift
+2. `layers/shared/workstation-common.yml` installs the common packages
+3. `layers/shared/flatpak-base.yml` configures Flatpak within the common layer
+4. `layers/alma9/workstation.yml` or `layers/shared/workstation-modern.yml` adds platform packages
 5. environment layer
 6. optional workstation NVIDIA layer when applicable
 
-Alma 10 and Fedora add one more shared layer in the middle:
-
-- `layers/shared/workstation-modern.yml` after `workstation-common`
-- `layers/shared/workstation-gnome-modern.yml` for GNOME images after `workstation-gnome.yml`
-
 ## Flatpak layering
 
-- `flatpak-base` owns Flatpak packages, user `flathub`, hidden admin-managed `org-system`, shared managed apps, policy payloads, cleanup/repair helper inclusion, and the graphical session environment import hook.
+- `flatpak-base` owns user `flathub`, hidden admin-managed `org-system`, shared managed apps, policy payloads, cleanup/repair helper inclusion, and the graphical session environment import hook.
 - `workstation-gnome` owns GNOME portal backend packages, explicit GNOME portal selection, and GNOME-specific system Flatpaks.
 - `alma9/gnome.yml` owns the Alma 9 GNOME Flatpak app delta for apps that are native RPMs on modern GNOME lanes.
 - `workstation-cosmic` owns COSMIC portal backend packages, explicit COSMIC portal selection, and COSMIC Flatpak remotes.
-- `workstation-kde` owns the KDE and GTK portal backends and KDE media Flatpaks.
+- `workstation-kde` owns the KDE portal backend and KDE media Flatpaks.
 
 The shared Flatpak baseline supplies Déjà Dup for personal backups across
 desktop switches. GNOME Disks and COSMIC Storage already restore images to
@@ -58,30 +53,11 @@ That is a product opinion, not an accidental dependency. Keep it in `workstation
 
 ## GNOME layering
 
-GNOME workstation is:
-
-- `flatpak-base`
-- `workstation-common`
-- optional `workstation-modern`
-- distro workstation drift
-- `workstation-gnome`
-- optional `workstation-gnome-modern`
-- distro-specific GNOME drift where needed
-
-Alma 9 keeps its extra GNOME delta in `recipes/layers/alma9/gnome.yml`.
+`alma9/gnome.yml` and `shared/workstation-gnome-modern.yml` both include `shared/workstation-gnome.yml` first.
 
 Alma 10 and Fedora share the native Ptyxis favorite and Ctrl+Alt+T shortcut.
 
 ## COSMIC layering
-
-COSMIC workstation is:
-
-- `flatpak-base`
-- `workstation-common`
-- optional `workstation-modern`
-- distro workstation drift
-- distro COSMIC source layer (`alma/cosmic.yml` or `fedora/cosmic.yml`)
-- `workstation-cosmic`
 
 COSMIC-specific behavior such as greeter wiring, session bits, common packages, validation, and COSMIC markers stays under `recipes/layers/shared/workstation-cosmic.yml` and `files/cosmic/**`. Alma-specific COPR source setup and selected COPR applets stay in `recipes/layers/alma/cosmic.yml`; Fedora keeps only native COSMIC config drift in `recipes/layers/fedora/cosmic.yml`.
 
@@ -98,8 +74,7 @@ Load `alma9/kde.yml` for Plasma 5 or `shared/workstation-kde-modern.yml` for
 Plasma 6. Each includes `shared/workstation-kde.yml`. EPEL 9 splits the Wayland session
 and compositor into separate packages. The common layer adds SDDM with KWin,
 the shell, settings, device controls and the `kde/shared` marker. It
-checks the vendor portal selection and installs the
-GTK settings fallback.
+checks the vendor portal selection. The common workstation provides the GTK fallback.
 
 ## NVIDIA workstation extras
 

@@ -12,14 +12,8 @@ That includes:
 - branding and `os-release` metadata
 - host Vulkan userland/tooling where supported by the platform lane
 - base runtime files, Ceph module settings and shared Justfile command surface
-- inclusion of cross-image service and policy layers
-
-`recipes/layers/shared/core-base.yml` should not grow into a catch-all layer.
-
-Current delegated layers:
-
-- `recipes/layers/shared/services.yml` installs k3s with both units disabled, enables PCP metrics and history, and enables the Tailscale daemon.
-- `recipes/layers/shared/system-policy.yml`: shared groups, kernel args, and masked update/counting services
+- k3s with both units disabled, PCP metrics and history enabled, and the Tailscale daemon enabled
+- shared groups, kernel arguments and masked update and counting services
 
 `recipes/layers/shared/core.yml` owns the small distro-neutral host/operator package baseline shared by every supported image. It runs after `shared/core-base.yml` and any distro-family repository setup needed to make the shared package set available.
 
@@ -43,11 +37,10 @@ ROCm userspace is not a universal cross-image promise. It belongs to the platfor
 
 ## Flatpak contract
 
-`recipes/layers/shared/flatpak-base.yml` is for workstation Flatpak runtime and app governance.
+`workstation-common.yml` installs Flatpak, the base portal and the GTK fallback.
 
-It owns:
+`recipes/layers/shared/flatpak-base.yml` owns the following settings.
 
-- Flatpak and `xdg-desktop-portal` package baseline
 - user `flathub` remote for personal installs
 - hidden-at-rest admin-managed `org-system` remote, temporarily enumerable for dependency resolution
 - shared managed system app set

@@ -34,7 +34,7 @@ modules:
       - source: gnome/shared
         destination: /
 
-  # GNOME portal backend and GNOME-specific managed system Flatpaks.
+  # Install the portal and packaged extensions after the icon COPR is removed.
   - type: dnf
     install:
       install-weak-deps: false
@@ -42,12 +42,22 @@ modules:
         - gnome-keyring
         - gnome-keyring-pam
         - xdg-desktop-portal-gnome
-        - xdg-desktop-portal-gtk
+        - gnome-shell-extension-appindicator
+        - gnome-shell-extension-caffeine
+        - gnome-shell-extension-drive-menu
+        - gnome-shell-extension-just-perfection
+        - gnome-shell-extension-launch-new-instance
+        - gnome-shell-extension-screenshot-window-sizer
+        - gnome-shell-extension-user-theme
 
   - type: containerfile
     snippets:
       - >-
-        RUN set -eux;           rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring >/dev/null;           test -f /usr/share/xdg-desktop-portal/gnome-portals.conf;           grep -q '^default=gnome;gtk;' /usr/share/xdg-desktop-portal/gnome-portals.conf;           grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/gnome-portals.conf
+        RUN set -eux;
+        rpm -q flatpak flatpak-selinux xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring >/dev/null;
+        test -f /usr/share/xdg-desktop-portal/gnome-portals.conf;
+        grep -q '^default=gnome;gtk;' /usr/share/xdg-desktop-portal/gnome-portals.conf;
+        grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/gnome-portals.conf
 
   - type: default-flatpaks
     configurations:
@@ -82,18 +92,6 @@ modules:
         "$plugin_dir/libgs_plugin_fedora-pkgdb-collections.so"
         /usr/share/applications/gnome-software-local-file-packagekit.desktop
         /usr/share/applications/gnome-software-local-file-fwupd.desktop
-
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - gnome-shell-extension-appindicator
-        - gnome-shell-extension-caffeine
-        - gnome-shell-extension-drive-menu
-        - gnome-shell-extension-just-perfection
-        - gnome-shell-extension-launch-new-instance
-        - gnome-shell-extension-screenshot-window-sizer
-        - gnome-shell-extension-user-theme
 
   - type: gnome-extensions
     install:

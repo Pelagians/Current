@@ -8,7 +8,7 @@ platforms:
   - linux/arm64
 modules:
   - from-file: layers/fedora/core.yml
-  - from-file: layers/fedora/workstation.yml
+  - from-file: layers/shared/workstation-modern.yml
   - from-file: layers/shared/workstation-kde-modern.yml
   - type: initramfs
   - type: signing

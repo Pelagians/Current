@@ -9,7 +9,7 @@ platforms:
 modules:
   - from-file: layers/alma10/core.yml
   - from-file: layers/alma/nvidia-open.yml
-  - from-file: layers/alma10/workstation.yml
+  - from-file: layers/shared/workstation-modern.yml
   - from-file: layers/shared/workstation-kde-modern.yml
   - from-file: layers/alma/nvidia-workstation.yml
   - type: initramfs

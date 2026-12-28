@@ -36,6 +36,17 @@ class RecipeGraph(unittest.TestCase):
                 with self.subTest(ref=ref), patch.object(matrix, 'ROOT', root), self.assertRaisesRegex(SystemExit, message):
                     matrix.recipe_graph(recipe)
 
+    def test_shared_service_policy(self):
+        core = matrix.ROOT / 'recipes/layers/shared/core-base.yml'
+        modules = yaml.safe_load(core.read_text())['modules']
+        policy, = (m['system'] for m in modules if m.get('type') == 'systemd')
+        self.assertCountEqual(policy['enabled'], ['pmcd.service', 'pmlogger.service', 'tailscaled.service'])
+        self.assertCountEqual(policy['disabled'], ['k3s.service', 'k3s-agent.service'])
+        self.assertCountEqual(policy['masked'], [
+            'rpm-ostree-countme.service', 'rpm-ostree-countme.timer', 'akmods-keygen@akmods-keygen.service',
+            'bootc-fetch-apply-updates.service', 'bootc-fetch-apply-updates.timer',
+        ])
+
     def test_alma9_nvidia_580_requires_prebuilt_module_without_dkms(self):
         layer = matrix.ROOT / 'recipes/layers/alma9/nvidia-580.yml'
         snippets = yaml.safe_load(layer.read_text())['modules'][-1]['snippets']

@@ -35,6 +35,8 @@ modules:
         - dejavu-serif-fonts
         - dnsmasq
         - dos2unix
+        - flatpak
+        - flatpak-selinux
         - fwupd
         - fuse3
         - fuse-libs
@@ -92,44 +94,24 @@ modules:
         - switcheroo-control
         - system-config-printer-udev
         - systemd-container
+        # Alma's systemd-oomd provides the Fedora defaults package name.
+        - systemd-oomd-defaults
         - usbutils
         - vim-enhanced
         - wireplumber
         - wl-clipboard
         - wpa_supplicant
+        - xdg-desktop-portal
+        - xdg-desktop-portal-gtk
         - xdg-user-dirs
         - xz
 
-  # Intel microcode and thermal management belong only on x86 workstations.
-  - type: containerfile
-    snippets:
-      - >-
-        RUN case "$(uname -m)" in
-        x86_64) dnf -y --setopt=install_weak_deps=False install microcode_ctl thermald ;;
-        aarch64) : ;;
-        *) echo "Unsupported workstation architecture" >&2; exit 1 ;;
-        esac
-
-  # Media runtime. Distro diagnostics and GPU backends stay in their respective layers.
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
+        # Media runtime. GPU backends stay in their driver layers.
         - libva
         - libvdpau
         - mesa-dri-drivers
 
-  # Display-manager reconciliation and shared runtime settings.
-  - type: files
-    files:
-      - source: workstation/shared
-        destination: /
-
-  # Shared workstation diagnostics, admin tools, and developer utilities.
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
+        # Diagnostics, admin tools and developer utilities.
         - blktrace
         - bpftool
         - cifs-utils
@@ -160,6 +142,23 @@ modules:
         - ntfs-3g
         - btrfs-progs
         - exfatprogs
+
+  - from-file: layers/shared/flatpak-base.yml
+
+  # Intel microcode and thermal management belong only on x86 workstations.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN case "$(uname -m)" in
+        x86_64) dnf -y --setopt=install_weak_deps=False install microcode_ctl thermald ;;
+        aarch64) : ;;
+        *) echo "Unsupported workstation architecture" >&2; exit 1 ;;
+        esac
+
+  - type: files
+    files:
+      - source: workstation/shared
+        destination: /
 
   # Graphical login and suspend policy.
   - type: containerfile

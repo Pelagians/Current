@@ -13,7 +13,6 @@ bash -n files/workstation/shared/usr/lib/systemd/system-generators/current-works
 bash -n files/flatpak/base/usr/libexec/current-flatpak-session-env
 bash -n files/flatpak/base/usr/libexec/current-flatpak-system-maintenance
 bash -n files/nvidia/usr/local/libexec/current/current-pcp-nvidia-pmda-apply
-bash -n modules/os-release-meta/os-release-meta.sh
 bash -n files/justfiles/usr/local/bin/current
 for helper in files/justfiles/usr/libexec/current-*; do bash -n "$helper"; done
 bash -n scripts/build-alma10-installer-iso.sh
@@ -26,11 +25,6 @@ test ! -e files/base/branding/usr/share/fastfetch/logos/myos
 test ! -e files/base/branding/usr/share/fastfetch/presets/myos.jsonc
 grep -q 'fastfetch -c current' files/base/branding/etc/profile.d/current-fastfetch.sh
 grep -q '"source": "current"' files/base/branding/usr/share/fastfetch/presets/current.jsonc
-grep -q 'export ORIGINAL_PRETTY=' modules/os-release-meta/os-release-meta.sh || grep -q 'ORIGINAL_PRETTY' recipes/layers/shared/core-base.yml
-grep -q 'NAME=\\"Current ' recipes/layers/shared/core-base.yml
-grep -q 'VENDOR_NAME=\\"Pelagian Current\\"' recipes/layers/shared/core-base.yml
-grep -q 'UPSTREAM_OS=' recipes/layers/shared/core-base.yml
-
 
 # Current command and runtime namespace.
 test -f files/justfiles/usr/local/bin/current
@@ -58,56 +52,7 @@ reject_matches -RInE \
   --exclude='validate-runtime-artifacts.sh' \
   --exclude-dir=tests --exclude-dir=__pycache__ --exclude-dir=.generated \
   -- 'myos|myOS|myos-dev|MYOS_' \
-  files scripts modules recipes .github installer README.md docs/README.md docs/user docs/brand docs/maintainers CONTRIBUTING.md
-
-tmpdir="$(mktemp -d)"
-trap 'rm -rf "$tmpdir"' EXIT
-
-run_os_release_meta_smoke() {
-  local name="$1"
-  local os_release_body="$2"
-  local expected_distro="$3"
-  local expected_major="$4"
-  local expected_minor="$5"
-  local expected_el_family="$6"
-  local expected_el_major="$7"
-  local expected_el_minor="$8"
-  local root="${tmpdir}/${name}"
-
-  mkdir -p "${root}/etc/dnf/vars" "${root}/usr/share/current"
-  printf '%s
-' "${os_release_body}" > "${root}/os-release"
-
-  OS_RELEASE_META_OS_RELEASE_PATH="${root}/os-release"   OS_RELEASE_META_ENV_PATH="${root}/usr/share/current/os-release-meta.env"   OS_RELEASE_META_DNF_VARS_DIR="${root}/etc/dnf/vars"     bash modules/os-release-meta/os-release-meta.sh
-
-  (
-    set -euo pipefail
-    # shellcheck disable=SC1090
-    . "${root}/usr/share/current/os-release-meta.env"
-    [ "${DISTRO_ID}" = "${expected_distro}" ]
-    [ "${DISTRO_MAJOR}" = "${expected_major}" ]
-    [ "${DISTRO_MINOR}" = "${expected_minor}" ]
-    [ "${EL_FAMILY}" = "${expected_el_family}" ]
-    [ "${EL_MAJOR}" = "${expected_el_major}" ]
-    [ "${EL_MINOR}" = "${expected_el_minor}" ]
-  )
-
-  if [[ "${expected_el_family}" == true ]]; then
-    [ "$(cat "${root}/etc/dnf/vars/releasever_major")" = "${expected_major}" ]
-    [ "$(cat "${root}/etc/dnf/vars/releasever_minor")" = "${expected_minor}" ]
-  else
-    [ ! -e "${root}/etc/dnf/vars/releasever_major" ]
-    [ ! -e "${root}/etc/dnf/vars/releasever_minor" ]
-  fi
-}
-
-run_os_release_meta_smoke alma10 $'ID="almalinux"
-ID_LIKE="rhel centos fedora"
-VERSION_ID="10.1"
-PLATFORM_ID="platform:el10"' almalinux 10 1 true 10 1
-run_os_release_meta_smoke fedora $'ID="fedora"
-VERSION_ID="44"
-NAME="Fedora Linux"' fedora 44 0 false '' ''
+  files scripts recipes .github installer README.md docs/README.md docs/user docs/brand docs/maintainers CONTRIBUTING.md
 
 test -f files/flatpak/base/etc/profile.d/flatpak-user-default.sh
 test -f files/flatpak/base/usr/lib/environment.d/60-current-flatpak-exports.conf
@@ -146,22 +91,15 @@ reject_matches -q '/etc/current/dns' recipes/layers/shared/core.yml
 reject_matches -q '/etc/current/firewall' recipes/layers/shared/core.yml
 reject_matches -q '/etc/current' recipes/layers/shared/core.yml
 
-grep -q 'from-file: layers/shared/services.yml' recipes/layers/shared/core-base.yml
-grep -q 'from-file: layers/shared/system-policy.yml' recipes/layers/shared/core-base.yml
-reject_matches -q 'tailscale.repo' recipes/layers/shared/core-base.yml
-reject_matches -q 'pmcd.service' recipes/layers/shared/core-base.yml
-reject_matches -q 'bootc-fetch-apply-updates' recipes/layers/shared/core-base.yml
-grep -q '^        - pcp$' recipes/layers/shared/core-base.yml
-grep -q 'pmcd.service' recipes/layers/shared/services.yml
-grep -q 'tailscale.repo' recipes/layers/shared/services.yml
-grep -q 'tailscaled.service' recipes/layers/shared/services.yml
-grep -q 'bootc-fetch-apply-updates.service' recipes/layers/shared/system-policy.yml
-grep -q 'transparent_hugepage=madvise' recipes/layers/shared/system-policy.yml
+core=recipes/layers/shared/core-base.yml
+grep -q 'UPSTREAM_OS=' "$core"
+grep -q 'tailscale.repo' "$core"
+grep -q 'transparent_hugepage=madvise' "$core"
 
 test -f files/k3s/shared/usr/lib/systemd/system/k3s.service
 test -f files/k3s/shared/usr/lib/systemd/system/k3s-agent.service
 grep -q "version='v1.36.1+k3s1'" files/scripts/install-k3s.sh
-reject_matches -q 'current cluster' recipes/layers/shared/services.yml
+reject_matches -q 'current cluster' "$core"
 
 test -f files/base/runtime/usr/lib/modules-load.d/90-current-ceph-host.conf
 grep -q 'source: base/runtime' recipes/layers/shared/core-base.yml

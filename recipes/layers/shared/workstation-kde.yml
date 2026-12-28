@@ -35,20 +35,14 @@ modules:
         - spectacle
         - plasma-discover
         - plasma-discover-flatpak
+        - xdg-desktop-portal-kde
 
   - type: files
     files:
       - source: kde/shared
         destination: /
 
-  # Use the packaged KDE portal selection and its GTK settings fallback.
-  - type: dnf
-    install:
-      install-weak-deps: false
-      packages:
-        - xdg-desktop-portal-kde
-        - xdg-desktop-portal-gtk
-
+  # Use the packaged KDE portal selection.
   - type: containerfile
     snippets:
       - >-

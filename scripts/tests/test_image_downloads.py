@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -80,7 +82,7 @@ printf '#!/bin/sh\\nexit 0\\n' > "linux-$arch/helm"''',
 
     def test_recipes_mount_the_actual_build_scripts(self):
         for layer, command in (
-            ('shared/services', 'install-k3s.sh'), ('alma/core', 'install-helm.sh'),
+            ('shared/core-base', 'install-k3s.sh'), ('alma/core', 'install-helm.sh'),
             ('alma/cosmic', 'alma-cosmic.sh'),
             ('fedora/nvidia-580', 'fedora-nvidia-build.sh driver'),
             ('fedora/nvidia-open', 'fedora-nvidia-build.sh driver'),
@@ -91,3 +93,44 @@ printf '#!/bin/sh\\nexit 0\\n' > "linux-$arch/helm"''',
                          '/usr/bin/bash /tmp/files/scripts/')
                 self.assertEqual(text.count(mount + command), 1)
                 self.assertTrue((ROOT / 'files/scripts' / command.split()[0]).is_file())
+
+    def test_tailscale_and_branding_use_the_upstream_release(self):
+        modules = yaml.safe_load((ROOT / 'recipes/layers/shared/core-base.yml').read_text())['modules']
+        snippets = [s.removeprefix('RUN ') for m in modules for s in m.get('snippets', [])]
+        tailscale, = (s for s in snippets if 'pkgs.tailscale.com' in s)
+        branding, = (s for s in snippets if 'UPSTREAM_OS=' in s)
+        for distro, name, version, channel in (
+            ('almalinux', 'AlmaLinux', '9.9', 'rhel/9'),
+            ('almalinux', 'AlmaLinux', '10.3', 'rhel/10'),
+            ('fedora', 'Fedora Linux', '45', 'fedora'),
+        ):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                upstream = f'{name} {version} (Test)'
+                release = root / 'os-release'
+                release.write_text(f'ID={distro}\nNAME="{name}"\nVERSION_ID={version}\n'
+                                   f'PRETTY_NAME="{upstream}"\nVENDOR_NAME="Upstream"\n')
+                etc = root / 'etc-os-release'
+                etc.symlink_to(release)
+                repo = root / 'tailscale.repo'
+                commands = f'''
+curl() {{ echo "$2"; echo enabled=1 > "$4"; }}
+dnf() {{ echo "$*"; }}
+{tailscale}
+{branding}
+'''
+                commands = commands.replace('/etc/os-release', str(etc)).replace('/usr/lib/os-release', str(release))
+                commands = commands.replace('/etc/yum.repos.d/tailscale.repo', str(repo))
+                result = subprocess.run(['bash', '-ec', commands], text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [
+                    f'https://pkgs.tailscale.com/stable/{channel}/tailscale.repo',
+                    '-y --enablerepo tailscale-stable install tailscale',
+                ])
+                self.assertEqual(repo.read_text(), 'enabled=0\n')
+                for path in (etc, release):
+                    self.assertEqual(path.read_text().splitlines()[:5], [
+                        f'ID={distro}', f'NAME="Current {name} {version}"', f'VERSION_ID={version}',
+                        f'PRETTY_NAME="Current {upstream}"', 'VENDOR_NAME="Pelagian Current"',
+                    ])
+                self.assertIn(f'UPSTREAM_OS="{upstream}"', etc.read_text().splitlines())

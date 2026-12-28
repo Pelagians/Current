@@ -1,5 +1,0 @@
-name: os-release-meta
-shortdesc: Derive distro metadata, EL-family flags, and DNF releasever vars from the base image.
-example: |
-  type: os-release-meta
-  source: local

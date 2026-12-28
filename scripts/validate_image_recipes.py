@@ -41,18 +41,17 @@ def validate_recipe(row, platforms):
     # Alma needs its extra repositories before the shared operator tools.
     for distro in ALLOWED_PLATFORMS:
         check(f'{distro}/core', platform == distro)
-        check(f'{distro}/workstation', workstation and platform == distro)
     check('shared/core-base', before='alma/core' if alma else 'shared/core')
-    check('shared/services')
-    check('shared/system-policy')
     check('alma/core', alma, before='shared/core')
-    check('shared/core', before=f'{platform}/workstation' if workstation else 'shared/server')
+    workstation_layer = 'alma9/workstation' if platform == 'alma9' else 'shared/workstation-modern'
+    check('shared/core', before=workstation_layer if workstation else 'shared/server')
     check('shared/server', not workstation)
 
     # A server must never pull in a desktop, its portals or the workstation defaults.
-    check('shared/flatpak-base', workstation, before='shared/workstation-common')
-    check('shared/workstation-common', workstation)
-    check('shared/workstation-modern', workstation and platform != 'alma9')
+    for layer in ('alma9/workstation', 'shared/workstation-modern'):
+        check(layer, workstation and layer == workstation_layer, before='shared/workstation-common')
+    check('shared/workstation-common', workstation, before='shared/flatpak-base')
+    check('shared/flatpak-base', workstation)
     for environment, variants in {
         'gnome': {'alma9/gnome': platform == 'alma9', 'shared/workstation-gnome-modern': platform != 'alma9'},
         'kde': {'alma9/kde': platform == 'alma9', 'shared/workstation-kde-modern': platform != 'alma9'},
@@ -64,7 +63,7 @@ def validate_recipe(row, platforms):
             selected = desktop == environment and applicable
             check(variant, selected, before=shared)
             if selected:
-                check('shared/workstation-common', before=variant)
+                check('shared/flatpak-base', before=variant)
 
     nvidia = driver != 'standard'
     # ROCm at the end of the platform core must select the OpenCL loader first.
@@ -115,12 +114,15 @@ def validate_layers(used):
             owners[item.strip()].append(path)
 
     for name, items in {
-        'shared/core-base': ['source: base/runtime', 'pcp'],
+        'shared/core-base': ['source: base/runtime', 'source: k3s/shared', 'pcp',
+                             'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
         'shared/core': ['cockpit'],
-        'shared/services': ['source: k3s/shared', 'pmcd.service', 'pmlogger.service', 'tailscaled.service'],
         'shared/nvidia-base': ['pcp-pmda-nvidia-gpu', 'current-pcp-nvidia-pmda-apply.service'],
         'shared/flatpak-base': ['source: flatpak/base'],
-        'shared/workstation-common': ['source: workstation/shared', 'current-workstation-dm-apply.service'],
+        'shared/workstation-common': [
+            'source: workstation/shared', 'current-workstation-dm-apply.service', 'systemd-oomd-defaults',
+            'flatpak', 'flatpak-selinux', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk',
+        ],
         'shared/workstation-gnome': ['source: gnome/shared', 'org.gnome.Loupe'],
         'alma9/gnome': ['source: gnome/alma9'],
         'shared/workstation-kde': ['xdg-desktop-portal-kde'],

@@ -13,8 +13,8 @@ class CosmicAssets(unittest.TestCase):
                     fail='', version_ok=True, bad_payload=False, scriptlet=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            metadata = root / 'os-release-meta.env'
-            metadata.write_text(f'DISTRO_ID={distro}\nEL_MAJOR={major}\n')
+            metadata = root / 'os-release'
+            metadata.write_text(f'ID="{distro}"\nVERSION_ID="{major}.3"\n')
             for name, text in {
                 'uname': 'echo "$TEST_ARCH"',
                 'dnf': '''printf 'dnf %s\\n' "$*" >> "$CALL_LOG"
@@ -38,7 +38,7 @@ esac
 exit 0''',
             }.items():
                 path = root / name; path.write_text('#!/bin/bash\n' + text + '\n'); path.chmod(0o755)
-            body = (ROOT / 'files/scripts/alma-cosmic.sh').read_text().replace('/usr/share/current/os-release-meta.env', str(metadata))
+            body = (ROOT / 'files/scripts/alma-cosmic.sh').read_text().replace('/etc/os-release', str(metadata))
             result = subprocess.run(['/bin/bash'], input=body, text=True, capture_output=True,
                                     env=dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'], TEST_ARCH=arch, VERSION_OK=str(int(version_ok)),
                                              INSTALLED_ARCH=installed_arch, FAIL=fail,
