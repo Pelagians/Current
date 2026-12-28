@@ -675,6 +675,19 @@ fi''',
         return subprocess.run(['bash', str(ROOT / 'scripts/build-unified-installer-iso.sh')],
                               env=self.env, capture_output=True, text=True)
 
+    def test_installer_defaults_match_pinned_bootstrap_index(self):
+        recipe = (ROOT / 'recipes/bootstrap.yml').read_text()
+        image, version = re.search(r'^base-image: (\S+)\nimage-version: (\S+)$', recipe, re.M).groups()
+        base = f'{image}:{version}'
+        self.assertRegex(base, r'^quay\.io/fedora/fedora-bootc:44@sha256:[a-f0-9]{64}$')
+        runtime = (ROOT / 'installer/unified/Containerfile').read_text()
+        self.assertIn(f'ARG CURRENT_INSTALLER_BASE={base}\n', runtime)
+        self.env.pop('CURRENT_INSTALLER_BASE', None)
+        result = self.run_build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'installer_base={base}\n', (self.output / 'build-inputs.txt').read_text())
+        self.assertIn(f'--build-arg CURRENT_INSTALLER_BASE={base} ', self.log.read_text())
+
     def test_native_both_architectures_output_and_checksum(self):
         for arch, oci in [('x86_64', 'amd64'), ('aarch64', 'arm64')]:
             with self.subTest(arch=arch):

@@ -1,6 +1,6 @@
 # This image boots Anaconda; none of its installer services or credentials are
 # installed on disk. The separate signed bootstrap is embedded by image-builder.
-ARG CURRENT_INSTALLER_BASE=quay.io/fedora/fedora-bootc:44@sha256:d6a3a35f951dd507888bb4d52c3f131f585b42b0f9b493cdbfd65c9c64101cb8
+ARG CURRENT_INSTALLER_BASE=quay.io/fedora/fedora-bootc:44@sha256:39b7a29ef1219d72e66896a2f38c35ecb20f087484b85a32953e48dd76e857d2
 FROM ${CURRENT_INSTALLER_BASE}
 ARG CURRENT_PAYLOAD_REF
 ARG CURRENT_PAYLOAD_SOURCE

@@ -10,6 +10,14 @@ unit checks for networking, SSH and the masked automatic update units.
 The [local Alma 10 build](../user/installer-iso.md) remains available after
 stable retired its dedicated CI workflow.
 
+[Both native ISO jobs](https://github.com/Pelagians/Current/actions/runs/52332472495)
+failed when Quay stopped serving the previous Fedora 44 index. The replacement
+`44.20261228.0` index is
+`sha256:39b7a29ef1219d72e66896a2f38c35ecb20f087484b85a32953e48dd76e857d2`.
+Both Linux child digests and their bootc version labels were checked. If a
+pin disappears again, verify both architectures and update the bootstrap
+recipe, runtime Containerfile and ISO wrapper together. Keep builds pinned.
+
 The boot and rollback results below apply to the recorded revisions. Repeat
 the installed tests with matching ISO and destination receipts before
 qualifying the consolidated images.
@@ -19,8 +27,8 @@ qualifying the consolidated images.
 [Rebuilt media](https://github.com/Pelagians/Current/actions/runs/52157276030)
 used `234c704692b0f491db8b381e7d883a6f8142d2df`. The
 [previous attempt](https://github.com/Pelagians/Current/actions/runs/52157077202)
-could no longer pull the pinned Fedora 44 manifest. The bootstrap and
-installer runtime now use the same verified two-architecture Fedora 44
+could no longer pull the pinned Fedora 44 manifest. That bootstrap and
+installer runtime used the same verified Fedora 44
 index `sha256:d6a3a35f951dd507888bb4d52c3f131f585b42b0f9b493cdbfd65c9c64101cb8`.
 The bootstrap payloads passed independent Cosign verification.
 
