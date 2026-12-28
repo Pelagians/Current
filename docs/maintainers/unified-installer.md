@@ -212,6 +212,56 @@ during Anaconda and on the disposable installed system. Checks require
 both `/boot` and `/boot/efi` to be mounted. The original ISO, KVM
 guests and shipped boot arguments retain the default timeout.
 
+The longer device deadline allowed all three emulated installs to
+reach authenticated setup. Each automated boot passed graphical
+Anaconda and mounted both boot partitions. The results at `1cfd5e8d`
+still failed qualification.
+
+| Run | Last confirmed step | Failure |
+| --- | --- | --- |
+| [Enrolled Fedora](https://github.com/Pelagians/Current/actions/runs/52199450053) | Accepted Fedora server, both cross-vendor refusals | No rollback result within 120 seconds, bootstrap shutdown missed its initramfs |
+| [Alma 10 to Fedora](https://github.com/Pelagians/Current/actions/runs/52199451102) | Second Fedora boot | No rollback result within 120 seconds, Fedora shutdown missed its initramfs |
+| [Fedora to Alma 9](https://github.com/Pelagians/Current/actions/runs/52199450999) | Exact Fedora rollback and signed bootstrap recovery | Only three of five shutdowns unmounted the old root |
+
+The installed journals show `dracut-shutdown.service` timing out during
+restore. The enrolled guest recorded SIGABRT for `setfiles` while
+restoring SELinux labels. The terminating system then reported a busy
+device mapper. These guests also logged Fedora `pmcd` startup timeouts.
+The original ISO screenshots from the slowest runs could still show
+startup output at 960 seconds. Check default graphical boot separately.
+
+At `593ac701` the harness gives only ARM TCG guests a per-boot
+`dracut-shutdown.service` drop-in in `/run/systemd/system`. It reads back
+the four-minute stop timeout before requesting reboot. A single
+`bootc rollback` may take up to 900 seconds under ARM TCG. Never issue
+a second rollback on an ambiguous result. The harness requires the
+original signed boot identity and full shutdown checks. KVM, shipped
+units and the ISO retain their original timeouts.
+
+The [enrolled server retry](https://github.com/Pelagians/Current/actions/runs/52232876367)
+passed three installed boots, both kernel vendor checks and two shutdowns.
+The [Alma 10 to Fedora retry](https://github.com/Pelagians/Current/actions/runs/52234062595)
+passed six installed boots, all five shutdowns, exact Alma 10 rollback
+and bootstrap recovery with 20 verified archives. Both used `593ac701`.
+The [Fedora to Alma 9 retry](https://github.com/Pelagians/Current/actions/runs/52237676327)
+passed two Alma boots, exact Fedora rollback and four shutdown pivots.
+The 340-minute command limit interrupted the final recovery shutdown.
+That run is incomplete. An [unchanged repeat](https://github.com/Pelagians/Current/actions/runs/52290470996)
+passed all six installed boots and five shutdowns, including signed
+recovery and 27 verified journal archives. The Neoverse V3 host took
+about 58 minutes from installer kernel start to reset. The previous
+Neoverse N2 run took about 181 minutes for the same step.
+
+Across the three successful emulated runs, independent checks matched
+all 15 installed boots to the recorded images, verified signatures
+on the native references and confirmed 12 shutdowns with no finalization
+failures. Both successful N2 runs still showed console progress on the
+default ISO at 960 seconds and logged Fedora `pmcd.service` timeouts.
+The V3 repeat showed the welcome screen and no such timeout. The
+automated graphical installs all reached SummaryHub. Keep performance
+monitoring and unattended default graphical startup on slow hardware
+open. The four local ARM KVM runs did not log these service timeouts.
+
 ### Why Current restricts the kernel vendor
 
 Fedora shim and GRUB rejected the staged Alma kernels with
