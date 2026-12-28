@@ -584,6 +584,28 @@ class XFSMkfs(FSBlockDevMkfs):
                 self.assertNotIn('nofail', ks)
                 self.assertIn('selinux --enforcing', ks)
 
+    def test_arm_emulation_keeps_shutdown_override_volatile_and_queues_rollback_once(self):
+        for arch in ('aarch64', 'x86_64'):
+            for accel in ('tcg', 'kvm'):
+                command = Mock()
+                vm.prepare_shutdown(command, arch, accel)
+                slow = (arch, accel) == ('aarch64', 'tcg')
+                if slow:
+                    command.assert_called_once()
+                    script = command.call_args.args[0]
+                    self.assertIn('/run/systemd/system/dracut-shutdown.service.d/', script)
+                    self.assertIn('TimeoutStopSec=4min', script)
+                    self.assertIn('systemctl daemon-reload', script)
+                    self.assertIn('TimeoutStopUSec', script)
+                    self.assertNotIn('/etc/', script)
+                    subprocess.run(['bash', '-n', '-c', script], check=True)
+                else:
+                    command.assert_not_called()
+                command = Mock(side_effect=TimeoutError)
+                with self.assertRaises(TimeoutError):
+                    vm.queue_rollback(command, arch, accel)
+                command.assert_called_once_with('sudo bootc rollback', timeout=900 if slow else 120)
+
     def test_vm_kickstart_only_targets_new_virtual_disk(self):
         ks = vm.kickstart({'payload': 'pinned', 'embedded_source': 'bound'}, 'ephemeral', 8080)
         self.assertIn('ignoredisk --only-use=vda', ks)

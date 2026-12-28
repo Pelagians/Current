@@ -627,6 +627,24 @@ def device_timeout(arch, accel):
     return ' systemd.default_device_timeout_sec=180s' if arch == 'aarch64' and accel == 'tcg' else ''
 
 
+def prepare_shutdown(command, arch, accel):
+    # On a single emulated CPU, Fedora's 45s stop timeout killed setfiles
+    # while dracut was restoring the shutdown initramfs. Only adjust that
+    # unit, for this boot. Keep SELinux and all teardown checks in force.
+    if arch != 'aarch64' or accel != 'tcg':
+        return
+    directory = '/run/systemd/system/dracut-shutdown.service.d'
+    command(f"sudo mkdir -p {directory} && printf '[Service]\\nTimeoutStopSec=4min\\n' | "
+            f"sudo tee {directory}/90-current-vm.conf && sudo systemctl daemon-reload && "
+            "test \"$(systemctl show dracut-shutdown.service -p TimeoutStopUSec --value)\" = 4min")
+
+
+def queue_rollback(command, arch, accel):
+    # The rollback transaction can exceed the normal console timeout on
+    # TCG. Wait for one command result. Never retry an ambiguous rollback.
+    command('sudo bootc rollback', timeout=900 if arch == 'aarch64' and accel == 'tcg' else 120)
+
+
 def kickstart(receipt, password, port, scenario='server-flow', secure_boot=False, *, accel='kvm'):
     arch = receipt.get('architecture', 'x86_64')
     mode = 'on' if secure_boot else 'off'
@@ -851,6 +869,7 @@ def run(args):
     report['acceleration'] = accel
     report['secure_boot_requested'] = args.secure_boot
     report['device_timeout_override'] = device_timeout(arch, accel).strip() or None
+    report['dracut_stop_timeout_override'] = '4min' if arch == 'aarch64' and accel == 'tcg' else None
     report['firmware'] = {}
     record(f'Using {accel} on {arch}, requested Secure Boot {mode}')
 
@@ -978,7 +997,10 @@ def run(args):
         record('Installation kernel started through original ISO UEFI GRUB with test-only Kickstart answers')
         # Keep reading serial output and preserve screenshots even on installer failure.
         next_trace = time.monotonic() + 85
-        deadline = time.monotonic() + (11400 if slow else 600 if args.scenario == 'reject-btrfs' else 1800)
+        install_timeout = 600 if args.scenario == 'reject-btrfs' else 1800
+        if slow:
+            install_timeout = 12600 if arch == 'aarch64' else 11400
+        deadline = time.monotonic() + install_timeout
         awaiting_reset = arch == 'aarch64'
         while time.monotonic() < deadline:
             result = vm.serial.expect(['current-vm login:', pexpect.TIMEOUT, pexpect.EOF,
@@ -1093,6 +1115,7 @@ def run(args):
             return output
 
         def request_reboot():
+            prepare_shutdown(command, arch, accel)
             # Large image pulls can expire sudo's timestamp. Authenticate through
             # the normal prompt before waiting for a reboot that never started.
             command('sudo -v')
@@ -1716,7 +1739,7 @@ def run(args):
             expected = {(target['target'], target['digest'])}
             reboot_to('rebase-target', target_distribution, expected, target_desktop)
             reboot_to('rebase-target-reboot', target_distribution, expected, target_desktop)
-            command('sudo bootc rollback')
+            queue_rollback(command, arch, accel)
             reboot_to('rebase-rollback', args.distribution, {boot_identity(source_image)}, args.desktop if args.scenario == 'workstation-flow' else None)
             record('Rebase, ordinary target reboot and exact source rollback retained account/data/network and enforcing SELinux')
             # A final Fedora reader verifies archives produced across older/newer
@@ -1759,7 +1782,7 @@ def run(args):
             command('sudo -v')
             diagnostics('destination-reboot')
             command('sudo current setup; test ! -e /usr/share/current/bootstrap && test "$(getenforce)" = Enforcing')
-        command('sudo bootc rollback')
+        queue_rollback(command, arch, accel)
         request_reboot()
         wait_for_login()
         login(True, recovery=True)
