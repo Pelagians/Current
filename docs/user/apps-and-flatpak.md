@@ -20,7 +20,7 @@ This is where the image or an admin can keep a clean shared app set without turn
 
 ## Default workstation apps
 
-All three desktops request Pods, BoxBuddy, Warehouse,
+All three desktops request Pods, BoxBuddy, Flatseal, Warehouse,
 Gear Lever, Déjà Dup, Firmware, Logs and Mending Wall as managed system Flatpaks.
 Each desktop includes its own system monitor.
 

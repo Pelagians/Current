@@ -1,7 +1,7 @@
 ---
 modules:
-  - type: containerfile
-    snippets:
-      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/alma-cosmic.sh
+  - type: script
+    scripts:
+      - alma-cosmic.sh
 
   - from-file: layers/shared/workstation-cosmic.yml

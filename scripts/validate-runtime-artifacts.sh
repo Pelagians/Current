@@ -104,7 +104,6 @@ grep -q 'kernel-devel-matched' files/scripts/fedora-nvidia-build.sh
 grep -q 'localpkg_gpgcheck=True' files/scripts/fedora-nvidia-build.sh
 grep -q 'akmods --force --kernels' files/scripts/fedora-nvidia-build.sh
 grep -q 'modinfo -F vermagic' files/scripts/fedora-nvidia-build.sh
-grep -q 'rpm -q cuda cuda-devel cuda-nvcc' files/scripts/fedora-nvidia-build.sh
 grep -q 'nvidia-driver nvidia-persistenced nvidia-driver-cuda' files/scripts/fedora-nvidia-build.sh
 reject_matches -q 'libva-nvidia-driver' recipes/layers/fedora/nvidia-580.yml
 test -f files/nvidia/usr/local/libexec/current/current-pcp-nvidia-pmda-apply

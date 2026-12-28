@@ -45,20 +45,7 @@ cleanup_build_packages() {
   dnf -y remove akmod-nvidia akmods kernel-devel
   [[ "$(rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')" == "$kernel_version" ]]
   verify_modules
-  if [[ "${CURRENT_NVIDIA_VARIANT}" == open ]]; then
-    rpm -q cuda cuda-devel cuda-nvcc
-    test -x /usr/bin/nvcc
-    /usr/bin/nvcc --version
-    # Fedora 45 can use system GCC without a separate cuda-gcc RPM.
-    # Compile without a GPU to verify the retained headers and host compiler.
-    local probe
-    probe="$(mktemp -d)"
-    echo '__global__ void probe() {}' > "$probe/check.cu"
-    /usr/bin/nvcc -c "$probe/check.cu" -o "$probe/check.o"
-    test -s "$probe/check.o"
-    rm -f "$probe/check.cu" "$probe/check.o"
-    rmdir "$probe"
-  fi
+  rm -f -- /var/cache/akmods/nvidia/kmod-nvidia-"${kernel_version}"-*.rpm
 }
 
 build_akmod() {
@@ -76,14 +63,11 @@ build_akmod() {
   depmod "${kernel_version}"
   dnf -y --setopt=install_weak_deps=False --exclude="$kernel_guard" --enablerepo="$repo" \
     install nvidia-driver nvidia-persistenced nvidia-driver-cuda
-  if [[ "${CURRENT_NVIDIA_VARIANT}" == open ]]; then
-    dnf -y --setopt=install_weak_deps=False --exclude="$kernel_guard" --enablerepo="$repo" install cuda cuda-devel
-  fi
   cleanup_build_packages
 }
 
 main() {
-  local phase=${1:-} repo expected_license cuda_release=fedora44
+  local phase=${1:-} repo expected_license module_type cuda_release=fedora44
   case "$phase" in
     driver|workstation) ;;
     *) echo "Unsupported NVIDIA build phase: $phase" >&2; exit 1 ;;
@@ -107,13 +91,17 @@ main() {
       "https://developer.download.nvidia.com/compute/cuda/repos/${cuda_release}/x86_64/cuda-${cuda_release}.repo"
     dnf config-manager setopt "${repo}.enabled=0"
     dnf -y --setopt=install_weak_deps=False --enablerepo="$repo" \
-      install kmod-nvidia-open-dkms nvidia-open nvidia-driver nvidia-driver-cuda cuda-toolkit
-    bash "$(dirname "${BASH_SOURCE[0]}")/verify-nvidia-module.sh" open-dkms
+      install kmod-nvidia-open-dkms nvidia-open nvidia-driver nvidia-driver-cuda
+    module_type=open-dkms
   else
     build_akmod
+    module_type="${CURRENT_NVIDIA_VARIANT}-akmod"
   fi
   if [[ "$repo" == fedora-* ]]; then rm -f "/etc/yum.repos.d/${repo}.repo"; fi
-  if [[ "$phase" == driver ]]; then rpm -q gcc kernel-headers; fi
+  if [[ "$phase" == driver ]]; then
+    rpm -q gcc kernel-headers
+    bash "$(dirname "${BASH_SOURCE[0]}")/verify-nvidia-module.sh" "$module_type"
+  fi
   ldconfig
 }
 

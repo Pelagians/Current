@@ -15,12 +15,14 @@ case "$1" in
       tolower($0) ~ /dkms/ { dkms = 1 }
       END { if (!prebuilt || dkms) { print "Expected a prebuilt NVIDIA 580 kmod without DKMS" > "/dev/stderr"; exit 1 } }'
     ;;
+  580-akmod) license=NVIDIA; [[ "$driver" == 580.* ]] ;;
   open-dkms) dkms autoinstall -k "$kernel" ;;
-  open) ;;
+  open|open-akmod) ;;
   *) echo "Unsupported NVIDIA module type: $1" >&2; exit 1 ;;
 esac
 
-depmod "$kernel"
+# The akmod build already indexed the installed modules.
+if [[ "$1" != *-akmod ]]; then depmod "$kernel"; fi
 version=$(modinfo -k "$kernel" -F version nvidia)
 [[ -n "$version" && "$version" == "$driver" ]]
 [[ "$(modinfo -k "$kernel" -F license nvidia)" == "$license" ]]
@@ -29,3 +31,7 @@ version=$(modinfo -k "$kernel" -F version nvidia)
 if [[ "$1" != open ]]; then
   [[ "$(modinfo -k "$kernel" -F vermagic nvidia)" == "$kernel "* ]]
 fi
+
+# Containers supply the SDK. Check the host interfaces without requiring a GPU.
+rpm -q --whatprovides /usr/bin/nvidia-smi /usr/bin/nvidia-ctk /etc/OpenCL/vendors/nvidia.icd \
+  'libcuda.so.1()(64bit)' 'libnvidia-ml.so.1()(64bit)' 'libnvidia-opencl.so.1()(64bit)' 'libOpenCL.so.1()(64bit)'

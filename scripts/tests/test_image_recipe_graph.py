@@ -60,11 +60,38 @@ class RecipeGraph(unittest.TestCase):
                         patch.object(validator, 'LAYERS', layers), self.assertRaisesRegex(SystemExit, message):
                     validator.validate_recipe(row, {'linux/amd64', 'linux/arm64'})
 
+    def test_dnf_transactions_use_bluebuild_cache(self):
+        recipes = {row['recipe']: row['platform'] for row in matrix.load_rows()}
+        for recipe, platform in recipes.items():
+            with self.subTest(recipe=recipe):
+                alma = platform.startswith('alma')
+                linked = False
+                for path, module in matrix.recipe_modules(matrix.ROOT / recipe):
+                    if module['type'] == 'dnf' and alma:
+                        self.assertTrue(linked, path)
+                    for command in module.get('snippets', []):
+                        if 'ln -sT libdnf5 /var/cache/dnf' in command:
+                            self.assertEqual(module['type'], 'script', path)
+                            linked = True
+                        if {'dnf', 'dnf4', 'dnf5'}.intersection(command.split()):
+                            self.assertEqual(module['type'], 'script', path)
+                            self.assertNotIn('dnf clean', command, path)
+                            if alma and not linked:
+                                self.assertIn('--setopt=cachedir=/var/cache/libdnf5', command, path)
+                self.assertEqual(linked, alma)
+
+    def test_alma_open_installs_the_cuda_driver_without_the_sdk(self):
+        layer = matrix.ROOT / 'recipes/layers/alma/nvidia-open.yml'
+        packages = [pkg for _, m in matrix.recipe_modules(layer) for pkg in matrix.rpm_packages(m)]
+        self.assertIn('nvidia-driver-cuda', packages)
+        self.assertFalse(any(p.startswith('cuda-toolkit') for p in packages))
+
     def test_r580_checks_follow_the_prebuilt_stream_install(self):
         layer = matrix.ROOT / 'recipes/layers/alma9/nvidia-580.yml'
         commands = [s for _, module in matrix.recipe_modules(layer) for s in module.get('snippets', [])]
         stream, = (s for s in commands if 'module enable nvidia-driver:580' in s)
         install, = (s for s in commands if 'dnf -y install' in s and 'nvidia-driver-cuda' in s)
+        self.assertNotIn('cuda-toolkit', install)
         verify, = (s for s in commands if 'verify-nvidia-module.sh 580' in s)
         self.assertLess(commands.index(stream), commands.index(install))
         self.assertLess(commands.index(install), commands.index(verify))
@@ -110,6 +137,12 @@ class RecipeGraph(unittest.TestCase):
                 for tool in ('zip', 'unzip', 'tar', 'gzip', 'bzip2', 'xz', 'zstd', '7zip'):
                     self.assertIn(tool, selections)
                 self.assertIn('org.gnome.DejaDup', selections)
+                self.assertIn('com.github.tchx84.Flatseal', apps)
+                self.assertFalse({'flatseal', 'bpftool', 'vulkan-validation-layers'}.intersection(packages))
+                if row['platform'] != 'alma9':
+                    self.assertIn('glx-utils', packages)
+                    self.assertIn('libglvnd-opengl', packages)
+                    self.assertFalse({'qt6-qtbase', 'qt6-qtbase-gui', 'qt6-qtdeclarative'}.intersection(packages))
                 self.assertIn('NetworkManager-openconnect', packages)
                 self.assertNotIn('openconnect-gui', packages)
                 self.assertEqual('NetworkManager-openconnect-gnome' in packages, row['environment'] != 'kde')

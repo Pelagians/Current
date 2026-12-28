@@ -4,7 +4,11 @@ FROM ${CURRENT_PAYLOAD_REF}
 # This image is the Anaconda-capable installer environment used by
 # bootc-image-builder --type bootc-installer. The installed payload is passed
 # separately with --installer-payload-ref by scripts/build-alma10-installer-iso.sh.
-RUN dnf install -y     anaconda     anaconda-install-env-deps     anaconda-dracut     dracut-config-generic     dracut-network     net-tools     squashfs-tools     grub2-efi-x64-cdboot     grub2-tools-extra     efibootmgr     shim-x64     python3-mako     lorax-templates-rhel     biosdevname     prefixdevname     && dnf clean all
+RUN --mount=type=cache,sharing=locked,dst=/var/cache/dnf,id=current-alma10-installer-amd64 \
+    dnf install -y anaconda anaconda-install-env-deps anaconda-dracut \
+    dracut-config-generic dracut-network net-tools squashfs-tools \
+    grub2-efi-x64-cdboot grub2-tools-extra efibootmgr shim-x64 \
+    python3-mako lorax-templates-rhel biosdevname prefixdevname
 
 # Restore the signed bootupd assets to the layout osbuild's grub2.iso expects.
 # Fail here if any required installer boot asset is missing.

@@ -9,7 +9,6 @@ modules:
         - nvidia-open-kmod
         - nvidia-driver
         - nvidia-driver-cuda
-        - cuda-toolkit
 
   - type: containerfile
     snippets:

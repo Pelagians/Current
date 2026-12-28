@@ -4,4 +4,6 @@ modules:
   - type: containerfile
     snippets:
       - ARG CURRENT_NVIDIA_VARIANT=open
-      - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/fedora-nvidia-build.sh driver
+  - type: script
+    snippets:
+      - bash /tmp/files/scripts/fedora-nvidia-build.sh driver

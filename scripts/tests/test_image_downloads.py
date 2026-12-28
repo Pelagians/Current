@@ -12,6 +12,30 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Downloads(unittest.TestCase):
+    def test_just_cleans_up_downloads_even_on_checksum_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scratch = root / 'tmp'
+            scratch.mkdir()
+            sentinel = scratch / 'keep'
+            sentinel.touch()
+            release = root / '1.39.0'
+            release.mkdir()
+            archive = release / f'just-{release.name}-{os.uname().machine}-unknown-linux-musl.tar.gz'
+            (root / 'just').write_text('#!/bin/sh\necho just fixture\n')
+            subprocess.run(['tar', '-czf', archive, 'just'], cwd=root, check=True)
+            body = (ROOT / 'files/scripts/just-el9.sh').read_text()
+            body = body.replace('https://github.com/casey/just/releases/download', root.as_uri())
+            body = body.replace('/usr/local/bin', str(root / 'bin'))
+            for valid in (False, True):
+                checksum = hashlib.sha256(archive.read_bytes()).hexdigest() if valid else '0' * 64
+                (release / 'SHA256SUMS').write_text(f'{checksum}  {archive.name}\n')
+                result = subprocess.run(['bash'], input=body, cwd=scratch, text=True, capture_output=True,
+                                        env=dict(os.environ, TMPDIR=str(scratch)))
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+                self.assertEqual((root / 'bin/just').exists(), valid)
+                self.assertEqual(list(scratch.iterdir()), [sentinel])
+
     def run_install(self, architecture, bad_checksum=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -58,20 +82,24 @@ esac''',
         self.assertFalse(installed)
         self.assertFalse(calls)
 
-    def test_recipes_mount_the_actual_build_scripts(self):
-        for layer, command in (
-            ('shared/core-base', 'install-k3s.sh'),
-            ('alma/cosmic', 'alma-cosmic.sh'),
-            ('alma9/nvidia-580', 'verify-nvidia-module.sh 580'),
-            ('alma/nvidia-open', 'verify-nvidia-module.sh open'),
-            ('fedora/nvidia-580', 'fedora-nvidia-build.sh driver'),
-            ('fedora/nvidia-open', 'fedora-nvidia-build.sh driver'),
-            ('fedora/nvidia-workstation', 'fedora-nvidia-build.sh workstation')):
+    def test_recipes_run_the_actual_build_scripts(self):
+        bind = ('containerfile', 'snippets', 'RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro '
+                '/usr/bin/bash /tmp/files/scripts/')
+        script = ('script', 'scripts', '')
+        snippet = ('script', 'snippets', 'bash /tmp/files/scripts/')
+        for layer, (kind, key, prefix), command in (
+            ('shared/core-base', bind, 'install-k3s.sh'),
+            ('alma/cosmic', script, 'alma-cosmic.sh'),
+            ('alma9/nvidia-580', snippet, 'verify-nvidia-module.sh 580'),
+            ('alma/nvidia-open', bind, 'verify-nvidia-module.sh open'),
+            ('fedora/nvidia-580', snippet, 'fedora-nvidia-build.sh driver'),
+            ('fedora/nvidia-open', snippet, 'fedora-nvidia-build.sh driver'),
+            ('fedora/nvidia-workstation', snippet, 'fedora-nvidia-build.sh workstation')):
             with self.subTest(layer=layer):
-                text = (ROOT / 'recipes/layers' / (layer + '.yml')).read_text()
-                mount = ('RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro '
-                         '/usr/bin/bash /tmp/files/scripts/')
-                self.assertEqual(text.count(mount + command), 1)
+                path = ROOT / 'recipes/layers' / (layer + '.yml')
+                modules = yaml.safe_load(path.read_text())['modules']
+                calls = [s for m in modules if m.get('type') == kind for s in m.get(key, [])]
+                self.assertEqual(calls.count(prefix + command), 1)
                 self.assertTrue((ROOT / 'files/scripts' / command.split()[0]).is_file())
 
     def test_tailscale_and_branding_use_the_upstream_release(self):

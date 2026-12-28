@@ -1,14 +1,22 @@
 ---
 modules:
+  # BlueBuild mounts libdnf5 for both DNF and script modules. Its final
+  # /var cleanup removes this build-only link for DNF 4.
+  - type: script
+    snippets:
+      - mountpoint -q /var/cache/libdnf5
+      - if [ -d /var/cache/dnf ]; then rmdir /var/cache/dnf; fi
+      - ln -sT libdnf5 /var/cache/dnf
+
   - type: dnf
     install:
       packages:
         - dnf-plugins-core
         - epel-release
 
-  - type: containerfile
+  - type: script
     snippets:
-      - RUN dnf -y config-manager --set-enabled crb
+      - dnf -y config-manager --set-enabled crb
 
   - type: dnf
     repos:

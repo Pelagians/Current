@@ -112,8 +112,11 @@ modules:
   - type: containerfile
     snippets:
       - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/install-k3s.sh
+
+  - type: script
+    snippets:
       - >-
-        RUN set -eux;
+        set -eux;
         . /etc/os-release;
         case "$ID" in
         almalinux) channel="rhel/${VERSION_ID%%.*}" ;;
@@ -121,10 +124,10 @@ modules:
         *) echo "Unsupported Tailscale distribution: $ID" >&2; exit 1 ;;
         esac;
         curl -fsSL "https://pkgs.tailscale.com/stable/$channel/tailscale.repo" -o /etc/yum.repos.d/tailscale.repo;
-        sed -i 's/^enabled=1$/enabled=0/' /etc/yum.repos.d/tailscale.repo;
+        sed -i "s/^enabled=1$/enabled=0/" /etc/yum.repos.d/tailscale.repo;
         dnf -y --enablerepo tailscale-stable install tailscale
       - >-
-        RUN set -eux;
+        set -eux;
         getent group video >/dev/null 2>&1 || groupadd --system video;
         getent group render >/dev/null 2>&1 || groupadd --system render;
         ldconfig
