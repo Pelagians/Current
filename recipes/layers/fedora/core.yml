@@ -10,9 +10,10 @@ modules:
         - opentofu
 
   # Resolve ROCm first so NVIDIA can use the same OpenCL loader.
+  # HIP previously pulled in Git on x64 servers.
   - type: containerfile
     snippets:
       - >-
         RUN set -eux;
         case "$(uname -m)" in x86_64) ;; aarch64) exit 0 ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac;
-        dnf -y --setopt=install_weak_deps=False install clinfo rocminfo rocm-hip-devel rocm-opencl-devel rocm-smi
+        dnf -y --setopt=install_weak_deps=False install clinfo git rocminfo rocm-opencl-devel rocm-smi

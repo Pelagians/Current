@@ -263,10 +263,9 @@ class Publication(unittest.TestCase):
                     elif arch == intended:
                         args = (tmp / 'calls').read_text().split()
                         self.assertNotIn('--skip-broken', args)
-                        expected = (['clinfo', 'rocminfo', 'rocm-hip-devel', 'rocm-opencl-devel', 'rocm-smi']
+                        expected = (['clinfo', 'git', 'rocminfo', 'rocm-opencl-devel', 'rocm-smi']
                                     if layer == 'fedora/core' else
-                                    ['clinfo', 'amd-smi-lib', 'rocminfo', 'rocm-hip-sdk', 'rocm-ml-sdk',
-                                     'rocm-opencl-sdk', 'rocm-smi-lib'])
+                                    ['clinfo', 'amd-smi-lib', 'rocminfo', 'rocm-opencl-devel', 'rocm-smi-lib'])
                         self.assertCountEqual(args[args.index('install') + 1:], expected)
                         failed = subprocess.run(['bash', '-ec', 'dnf() { return 1; }; ' + command],
                                                 env=env, capture_output=True)
