@@ -1,8 +1,10 @@
 # ARM64 image candidates
 
 See the [ARM64 installer VM results](unified-installer.md#arm64-aavmf-results)
-for graphical Anaconda, firmware profiles and qualification limits. The
-generic UEFI installer remains experimental. Apple Silicon/Asahi is unsupported.
+for graphical Anaconda and Fedora server rebases with Secure Boot on.
+Fedora to Alma 9 and Alma 10 to Fedora passed with Secure Boot off.
+These results apply to the recorded AAVMF guests and digests.
+The generic UEFI installer remains experimental. Apple Silicon/Asahi is unsupported.
 
 The architecture split happens before the server/workstation split in CI.
 `build.yml` calls `build-architecture.yml` once for x86_64 and once for aarch64.

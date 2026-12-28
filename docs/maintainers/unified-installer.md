@@ -45,7 +45,142 @@ parser after the [first probe](https://github.com/Pelagians/Current/actions/runs
 failed parsing status. Workstation harness `0e1d6693` also checked the
 graphical Anaconda log. The Btrfs control used `8267867d`.
 
+Retests at `1cfd5e8d` passed the [enrolled server](https://github.com/Pelagians/Current/actions/runs/52200991361),
+[enrolled GNOME to KDE](https://github.com/Pelagians/Current/actions/runs/52200993156)
+and [unenrolled Fedora to Alma 9](https://github.com/Pelagians/Current/actions/runs/52200992239)
+routes. These three guests passed 15 installed boots and 12 shutdowns,
+including explicit checks of both boot mounts and independent signature
+verification. The original Anaconda welcome screen and four desktop
+screenshots were reviewed against the login receipts.
+
+Harness `5dc63da0` also passed an [enrolled Fedora 45 server rebase](https://github.com/Pelagians/Current/actions/runs/52203983866)
+between two signed PR revisions. The guest booted the older native digest
+twice, rolled back to the exact newer digest, then returned to the signed
+bootstrap. EFI entry `0007` and integrity lockdown persisted over all
+six installed boots. All five shutdowns passed.
+
 ### ARM64 AAVMF results
+
+#### Native KVM
+
+Four fresh AAVMF server installations passed 21 installed boots and
+17 shutdowns. All used automated graphical Anaconda, XFS, the default
+device timeout and authenticated console setup. Each rebase included a
+second destination boot, rollback to the exact source digest and signed
+bootstrap recovery. No ARM desktop login or physical board is covered.
+The local receipts are identified by the SHA-256 of each redacted
+`result.json`. These runs were separate from GitHub Actions.
+
+| Secure Boot | Route | Harness | Local receipt SHA-256 |
+| --- | --- | --- | --- |
+| On | Fedora 45 → bootstrap rollback | `1cfd5e8d` | `50dad2fa94391541755bd49c8cab6bac1d0383eb3261f2ff4468bac90c7a215f` |
+| Off | Fedora 45 → Alma 9 → Fedora 45 | `1cfd5e8d` | `56958eeaa969ab2c99fe83060f36e0ef05961309e319956a1c2b0a90372c2cbf` |
+| On | Two signed Fedora 45 revisions and rollback | `5dc63da0` | `4f8b963458320719463c1f12b0b7933a5cbe22f447ff926d9d6169a9743c9ca8` |
+| Off | Alma 10 → Fedora 45 → Alma 10 | `5dc63da0` | `dcfc93541afd17510312889176e8325abcf01cee20f57ad365d6274534719799` |
+
+In the first enrolled run the serial console showed both `/boot` and
+`/boot/efi` mounted before login. Authenticated setup could pause, recover
+from a disconnected NIC, retry the same choice and stage the signed Fedora
+45 server. Both before setup and after acceptance the installed policy
+blocked both Alma kernels. The destination retained the account, home
+sentinel, network and enforcing SELinux. Rollback restored the original
+deployment and the wizard offered recovery without losing acceptance.
+
+| Stage | Kernel | Installed EFI state |
+| --- | --- | --- |
+| Installer and bootstrap | `7.3.11-200.fc44.aarch64` | Installer from CD, then Fedora `0003`, GRUB `2.12-67.fc44` |
+| Fedora server | `7.3.11-300.fc45.aarch64` | Fedora `0003`, GRUB `2.12-84.fc45` |
+| Bootstrap rollback | `7.3.11-200.fc44.aarch64` | Same entry and updated GRUB, read by `bootupd-0.3.2-1.fc44.current1` |
+
+All four distinct kernel boots reported SecureBoot on, SetupMode off,
+no shim opt-out and integrity lockdown. Both installed shutdowns reached
+the initramfs and unmounted the old root. Cosign verified the bootstrap
+and Fedora references. Rollback restored the original embedded manifest. These are the SHA-256 identities used for the checks.
+
+| ARM64 artifact | Digest |
+| --- | --- |
+| Signed bootstrap pin | `d1c6b61bcd15a2291e4830f1caf4a8cbd2855d52cfb953e0b1acb5934b7ef3e7` |
+| Embedded bootstrap manifest | `24d06fb8849dbee45c774ece18dc4d0042ce10fa39724beb9f15c152c4b3cebc` |
+| Fedora 45 server | `e7c10e0170e510e7f4aeda9729f44584bd43c9809e2e7c466c2fc31c93bb3ee8` |
+
+With Secure Boot off, the unmodified ISO showed the language chooser at
+135 seconds. A separate automated install passed Fedora 45 → Alma 9 →
+Fedora 45, including two boots of `5.14.0-741.38.1.el9_9.aarch64`,
+the exact source digest after rollback and signed recovery to the embedded
+bootstrap. The Alma 9 server digest was
+`sha256:f8b78c5cef20f5e603e90e2a21d8424d745b546f154183a3663a03ce34357276`.
+All six installed boots retained EFI entry `0003`. All five shutdowns
+reached the initramfs and unmounted the old root. The recovered Fedora
+reader verified 24 journal archives. EL9 logged a missing
+`sys-fs-fuse-connections.mount` request. FUSE workloads remain untested.
+
+The reverse vendor direction passed with Secure Boot off. Alma 10
+`6.12.0-264.29.1.el10_3.aarch64` booted from
+`sha256:57ae720dd5b809649fe7b1f9303913653fee12d3dfe7107d1f314c83980146d3`.
+After two Fedora 45 boots and rollback, Alma 10's
+`bootupd-0.2.35-1.el10_2.current1` read the updated GRUB
+`2.12-84.fc45` state on the same entry. The final bootstrap verified
+18 archives. Neither cross-vendor run establishes Secure Boot support.
+
+Installed serial logs include temporary busy mounts during early Fedora
+teardown of `/etc` and `/run/shutdown/mounts`. Each shutdown subsequently
+unmounted the XFS root without final device-mapper failures. Logs also
+contain unmapped SELinux contexts during image transitions. No installed
+serial log showed an AVC denial. These checks do not cover every service
+or establish warning-free boots.
+
+Unenrolled media GRUB reported missing `efi_uga`, `video_bochs` and
+`video_cirrus` modules before the menu. The [upstream ISO template](https://github.com/osbuild/osbuild/blob/main/stages/org.osbuild.grub2.iso)
+tries these video modules after EFI GOP. Graphical Anaconda still started.
+Keep this visible during physical display tests. Do not add x86 modules
+to ARM media or change the signed boot chain to suppress the messages.
+
+The local harness used QEMU 10.2.2, four host vCPUs, a monitored sparse
+disk with discard and private socket paths. The two runs on `1cfd5e8d`
+used 2304 MiB RAM. Multi-image runs also trimmed free space within the
+guest and used compression on the disposable disk file. Installed storage remained
+XFS with an EFI system partition. Firmware hashes matched the CI AAVMF
+files. The local runner used the Tesseract library for GRUB recognition.
+A resource monitor enforced a host memory and disk reserve. Default ISO
+screenshots in the first enrolled run showed an inactive display through
+180 seconds. The automated boot separately showed Anaconda deploying
+the payload. With identical firmware and ISO, the next enrolled KVM
+run showed the default welcome screen at 135 seconds. Its screenshot
+matched the unenrolled run byte for byte. The first inactive display
+remains unexplained. A successful automated install alone cannot prove
+the default graphical boot.
+
+The enrolled **server rebase** at `5dc63da0` passed with the same
+revision pair as x86_64. The guest booted the earlier digest twice,
+rolled back to the exact newer Fedora digest and recovered to the signed
+bootstrap. All six installed boots retained entry `0003` and integrity
+lockdown. All five shutdowns and 20 final archive checks passed.
+Both versions use `7.3.11-300.fc45.aarch64`. This exercises deployment
+changes within a trusted kernel family. It does not qualify a kernel
+vendor change.
+
+To reproduce the enrolled pair, set `secure_boot=true`, use
+`rebase-locale-flow` and select `fedora` for both distributions.
+Use `arm64` for `<arch>` on ARM and `amd64` on x86_64.
+
+| Input | Value |
+| --- | --- |
+| `channel` | `br-codex_unified-installer-run-52157074855-1-<arch>-45` |
+| `image_revision` | `d42586280e129e0dd8a3f1b3b7dd6308e87fd22b` |
+| `target_channel` | `br-codex_unified-installer-run-52073768174-1-<arch>-45` |
+| `target_revision` | `83dc597a0f15adde05dc9f4eb7a9c1cba14c02ff` |
+| Earlier ARM64 child | `sha256:effc7e25aa21a2f9ccd65b01467352058eb514070b08aa3bc0175c3e1b0d0ecc` |
+
+The [older image](https://github.com/Pelagians/Current/actions/runs/52073768174)
+predates the cross-vendor guard. Use it only in a disposable guest.
+The guard was exercised on the current bootstrap and current Fedora
+deployment before rebasing. Local runs of `5dc63da0` used 2048 MiB
+for graphical installation and 1536 MiB after media removal. They
+matched separately reviewed default-boot frames to the same ISO and
+firmware hashes. Three memory reserve stops and an abandoned file-backed
+RAM trial with high disk I/O are excluded from the results.
+
+#### Software emulation on native ARM runners
 
 The [unaltered ARM ISO](https://github.com/Pelagians/Current/actions/runs/52165007077)
 displayed the Anaconda welcome screen at 960 seconds. The second boot
@@ -62,6 +197,20 @@ time for emulation and [graphical startup](https://anaconda-installer.readthedoc
 Only the automated boot gets the extra timeout. The ARM guest exits QEMU
 on installer reset, checks post-install and clean reboot evidence and
 starts again without the CD, preserving NVRAM, disk and PCI layout.
+
+The next [enrolled](https://github.com/Pelagians/Current/actions/runs/52177975433)
+and [unenrolled](https://github.com/Pelagians/Current/actions/runs/52177976552)
+emulated guests both loaded `Boot0003` from `\EFI\fedora\shimaa64.efi`
+and mounted the XFS root. Both then entered emergency mode. In the
+enrolled guest, systemd began waiting for the two boot partitions at
+88 seconds. Udev started around 128 seconds and the 45-second device
+deadline expired around 133 seconds. Neither run reached setup.
+
+From harness `1cfd5e8d`, automated ARM TCG runs allow
+[180 seconds for devices](https://www.freedesktop.org/software/systemd/man/latest/kernel-command-line.html#systemd.default_device_timeout_sec=)
+during Anaconda and on the disposable installed system. Checks require
+both `/boot` and `/boot/efi` to be mounted. The original ISO, KVM
+guests and shipped boot arguments retain the default timeout.
 
 ### Why Current restricts the kernel vendor
 
@@ -376,7 +525,11 @@ channels on the PR branch are
 `br-codex_unified-installer-run-<run>-<attempt>-amd64-45` and
 `br-codex_unified-installer-run-<run>-<attempt>-amd64-9`.
 Use `workstation-mdns-flow` with explicit source and target distributions and
-desktops, or `rebase-locale-flow` for servers. Recheck the digest and source
+desktops, or `rebase-locale-flow` for servers. By default both deployments
+must match `image_revision`. For a different target commit supply both
+`target_channel` and `target_revision` (the full commit ID). Testing a
+same-distribution server rebase requires distinct channels, revisions
+and native digests. Recheck the digest and source
 revision in each uploaded receipt, including after reboot and rollback.
 
 The harness boots the original ISO to graphical Anaconda. A second boot
@@ -781,8 +934,9 @@ Alma 9's unsupported Fedora archives must pass the final bootstrap reader.
 The historical runs in this table used root-only XFS and standard drivers with
 Secure Boot disabled. See the [separate enrolled runs](#secure-boot-and-arm64-uefi). Reused homes, encrypted/separate-home layouts, custom IDs,
 application/Brew-package ABI behavior and physical hardware remain unqualified.
-The development host is ARM64 without KVM; native CI disposable disks were used.
-No host installation or host bootc mutation occurred.
+Those historical runs used disposable CI disks. All subsequent local KVM
+tests also use disposable virtual disks. No host installation or host bootc
+mutation occurred.
 
 Use disposable UEFI VMs with a new virtual disk and snapshot. Never attach the
 development host's block devices. For each distro, install the ISO interactively,
@@ -859,12 +1013,13 @@ No UEFI VM installation or destination boot is included in these results.
 
 `test-unified-installer-vm.yml` downloads an explicitly selected ISO run, checks
 its checksum and exact source receipt, and runs
-`scripts/test-unified-installer-vm.py` on a native x86_64 runner. It creates a new
-64 GiB sparse QEMU disk and a private OVMF variable store; existing output paths
-are refused. No host block devices, forwarded host ports, shared folders or
-privileged guest agents are attached. KVM is detected, with bounded software
-emulation as a diagnostic fallback. GitHub does not guarantee nested
-virtualization; a runner failure is not an installer qualification result.
+`scripts/test-unified-installer-vm.py` on the corresponding native runner.
+It creates a new 64 GiB sparse disk and a private OVMF or AAVMF variable
+store. Existing output paths are refused. No host block devices, forwarded
+host ports, shared folders or privileged guest agents are attached.
+The workflow records KVM availability and uses bounded software emulation
+where nested virtualization is unavailable. See the [firmware profiles](#reproducing-the-firmware-profiles)
+for the enrolled and unenrolled controls.
 
 The original ISO boots first with its default arguments for graphical screenshot
 review. A second boot uses the original ISO's UEFI GRUB, kernel, initrd and payload,
@@ -880,10 +1035,10 @@ resume on the chosen PR channel, real signature-enforced destination staging,
 reboot, retained UID/home sentinel/NetworkManager profile hashes, destination
 completion, already-completed resume and bootc rollback. No registry response,
 bootc command or hardware discovery is mocked inside the VM. A failed stage keeps
-its recovery receipt and fails the test. The current server flow does not qualify
-desktop login, GPU drivers, Secure Boot, manual storage UI, interruption under real
-power loss or ARM firmware. Screenshot capture alone is not a graphical success
-assertion; inspect the frames and logs before recording that result.
+its recovery receipt and fails the test. Run the workstation scenarios
+separately for desktop login. Inspect the frames and logs before recording
+graphical results. Manual storage interaction, GPU drivers, real power loss
+and physical firmware remain separate checks.
 
 Artifacts contain a JSON result, source/digest receipt, QEMU/serial/Anaconda logs
 and screenshots. Disk images, EFI variables and Kickstart credentials remain
