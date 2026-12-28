@@ -249,11 +249,29 @@ class UnifiedISO(unittest.TestCase):
                       word('other', 590, 380) + field):
             self.assertIsNone(vm.greeter_password_field(header + words, 1280, 800))
 
+    def test_rebase_allows_distinct_signed_revisions_within_one_vendor(self):
+        options = dict(image_revision='a' * 40, target_revision=None, scenario='rebase-flow',
+                       distribution='fedora', target_distribution='alma9', channel='br-main', target_channel=None)
+        def revision(**kwargs):
+            return vm.rebase_revision(SimpleNamespace(**(options | kwargs)))
+
+        self.assertEqual(revision(), 'a' * 40)
+        self.assertIsNone(revision(scenario='server-flow'))
+        pair = dict(target_distribution='fedora', target_channel='br-previous', target_revision='b' * 40)
+        self.assertEqual(revision(**pair), 'b' * 40)
+        for bad in (dict(target_revision=None), dict(target_revision='a' * 40), dict(target_revision='b' * 39),
+                    dict(target_channel=None), dict(target_channel='br-main'), dict(target_distribution=None),
+                    dict(scenario='server-flow'), dict(image_revision='')):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                revision(**(pair | bad))
+
     def test_vm_rebase_receipt_ignores_echoed_program_and_requires_completion(self):
         echo = "> print('REBASE_STAGED='+json.dumps({'target':target}), flush=True)\r\n"
         receipt = {'target': 'ghcr.io/pelagians/alma9-server@sha256:' + 'a' * 64,
                    'digest': 'sha256:' + 'a' * 64, 'revision': 'b' * 40}
         marker = 'REBASE_STAGED=' + json.dumps(receipt) + '\r\n'
+        with self.assertRaisesRegex(RuntimeError, 'distinct image'):
+            vm.staged_rebase(marker, 'alma9-server', 'b' * 40, receipt['digest'])
         self.assertEqual(vm.staged_rebase(echo + '\x1b]0;terminal\x07' + marker, 'alma9-server', 'b' * 40), receipt)
         for output in (echo, marker + marker, 'REBASE_RESOLVED=' + json.dumps(receipt)):
             with self.assertRaises(RuntimeError):

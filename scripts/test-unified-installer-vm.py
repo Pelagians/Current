@@ -372,7 +372,25 @@ def recovery_identities(original, pinned):
     return {embedded, (pinned, pinned.split('@')[1])}
 
 
-def staged_rebase(output, image, revision):
+def rebase_revision(args):
+    if not re.fullmatch(r'[0-9a-f]{40}', args.image_revision):
+        raise ValueError('Expected a full destination image revision')
+    if args.target_revision is not None:
+        if args.scenario not in ('rebase-flow', 'workstation-flow') or not args.target_channel:
+            raise ValueError('A target revision requires a rebase scenario and target channel')
+        if not re.fullmatch(r'[0-9a-f]{40}', args.target_revision):
+            raise ValueError('Expected a full rebase target revision')
+    revision = args.target_revision or args.image_revision
+    if args.scenario == 'rebase-flow':
+        if not args.target_distribution:
+            raise ValueError('Rebase flow requires a target distribution')
+        if args.target_distribution == args.distribution and (
+                args.target_channel == args.channel or revision == args.image_revision):
+            raise ValueError('Same-distribution server rebase requires a different channel and revision')
+    return revision if args.scenario in ('rebase-flow', 'workstation-flow') else None
+
+
+def staged_rebase(output, image, revision, source_digest=None):
     lines = re.findall(r'^REBASE_STAGED=(\{[^\r\n]+\})\r?$', terminal_text(output), re.MULTILINE)
     if len(lines) != 1:
         raise RuntimeError('No unique completed rebase receipt captured')
@@ -382,6 +400,8 @@ def staged_rebase(output, image, revision):
             or receipt.get('target') != 'ghcr.io/pelagians/' + image + '@' + digest
             or receipt.get('revision') != revision):
         raise RuntimeError('Staged receipt does not identify the requested image and revision')
+    if digest == source_digest:
+        raise RuntimeError('Rebase did not select a distinct image digest')
     return receipt
 
 
@@ -821,7 +841,8 @@ def run(args):
         'channel': args.channel, 'scenario': args.scenario, 'require_mdns': args.require_mdns, 'expect_locale': args.expect_locale, 'require_clean_avahi': args.require_clean_avahi,
               'desktop': args.desktop if args.scenario == 'workstation-flow' else None,
               'target_distribution': args.target_distribution, 'target_desktop': args.target_desktop,
-              'target_channel': args.target_channel, 'image_revision': args.image_revision, 'milestones': [], 'status': 'running'}
+              'target_channel': args.target_channel, 'image_revision': args.image_revision,
+              'target_revision': args.target_revision, 'milestones': [], 'status': 'running'}
     def record(message):
         report['milestones'].append(message)
         (evidence / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
@@ -1688,9 +1709,9 @@ def run(args):
             target_name = target_distribution + '-' + (target_desktop or 'server')
             staged = command(shlex.join(['sudo', 'current', 'rebase', '--image', target_name,
                                          '--channel', args.target_channel or args.channel,
-                                         '--revision', args.image_revision]), timeout=7500 if slow else 3600)
+                                         '--revision', args.target_revision]), timeout=7500 if slow else 3600)
             (evidence / 'rebase-staging.log').write_text(staged)
-            target = staged_rebase(staged, target_name, args.image_revision)
+            target = staged_rebase(staged, target_name, args.target_revision, source_image['imageDigest'])
             report['rebase_target'] = target
             expected = {(target['target'], target['digest'])}
             reboot_to('rebase-target', target_distribution, expected, target_desktop)
@@ -1792,6 +1813,7 @@ if __name__ == '__main__':
     parser.add_argument('--channel', default='br-codex_unified-installer')
     parser.add_argument('--desktop', choices=DESKTOP_CHOICE, default='gnome')
     parser.add_argument('--target-channel', help='Optional independently published destination channel for rebase qualification')
+    parser.add_argument('--target-revision', help='Exact commit of a separately published rebase target')
     parser.add_argument('--target-distribution', choices=('fedora', 'alma10', 'alma9'))
     parser.add_argument('--target-desktop', choices=DESKTOP_CHOICE)
     parser.add_argument('--image-revision', required=True)
@@ -1806,8 +1828,8 @@ if __name__ == '__main__':
         parser.error('Invalid destination channel')
     if args.target_channel and not re.fullmatch(r'pr-[0-9]+|br-[A-Za-z0-9_.-]+|latest', args.target_channel):
         parser.error('Invalid destination channel')
-    if not re.fullmatch(r'[0-9a-f]{40}', args.image_revision):
-        parser.error('Expected a full destination image revision')
-    if args.scenario == 'rebase-flow' and (not args.target_distribution or args.target_distribution == args.distribution):
-        parser.error('Rebase flow requires a different target distribution')
+    try:
+        args.target_revision = rebase_revision(args)
+    except ValueError as error:
+        parser.error(str(error))
     run(args)
