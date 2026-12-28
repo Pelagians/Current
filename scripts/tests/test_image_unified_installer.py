@@ -556,6 +556,16 @@ class XFSMkfs(FSBlockDevMkfs):
             self.assertTrue(vm.allowed_evidence_path(path))
         self.assertFalse(vm.allowed_evidence_path('/other-firmware.log'))
 
+    def test_device_timeout_is_only_extended_on_emulated_arm(self):
+        for arch in ('aarch64', 'x86_64'):
+            inputs = {'architecture': arch, 'payload': 'pinned', 'embedded_source': 'bound'}
+            for accel in ('tcg', 'kvm'):
+                ks = vm.kickstart(inputs, 'ephemeral', 8080, accel=accel)
+                self.assertEqual('systemd.default_device_timeout_sec=180s' in ks,
+                                 arch == 'aarch64' and accel == 'tcg')
+                self.assertNotIn('nofail', ks)
+                self.assertIn('selinux --enforcing', ks)
+
     def test_vm_kickstart_only_targets_new_virtual_disk(self):
         ks = vm.kickstart({'payload': 'pinned', 'embedded_source': 'bound'}, 'ephemeral', 8080)
         self.assertIn('ignoredisk --only-use=vda', ks)

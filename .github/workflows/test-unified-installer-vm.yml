@@ -136,6 +136,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends "${tools[@]}" qemu-utils ipxe-qemu python3-pexpect python3-pil tesseract-ocr tesseract-ocr-eng
           dpkg-query -W "${tools[@]}" qemu-system-common
           uname -a
+          lscpu
           free -h
           df -h .
           if test -e /dev/kvm; then sudo chmod a+rw /dev/kvm; fi
@@ -171,7 +172,8 @@ jobs:
           if [[ "$TARGET_DISTRIBUTION" != none ]]; then extra+=(--target-distribution "$TARGET_DISTRIBUTION"); fi
           if [[ "$TARGET_DESKTOP" != auto ]]; then extra+=(--target-desktop "$TARGET_DESKTOP"); fi
           if [[ -n "$TARGET_CHANNEL" ]]; then extra+=(--target-channel "$TARGET_CHANNEL"); fi
-          exec /usr/bin/python3 scripts/test-unified-installer-vm.py \
+          # Leave time for a redacted receipt and artifact upload on a slow ARM host.
+          exec timeout --signal=INT --kill-after=3m 340m /usr/bin/python3 scripts/test-unified-installer-vm.py \
             --artifact iso --revision "$ISO_REVISION" --output vm-evidence \
             --distribution "$DISTRIBUTION" --channel "$CHANNEL" --scenario "$scenario" \
             --desktop "$DESKTOP" --image-revision "$IMAGE_REVISION" "${extra[@]}"

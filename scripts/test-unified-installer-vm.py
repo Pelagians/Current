@@ -601,7 +601,13 @@ def inputs(artifact, revision, arch='x86_64'):
     return iso.resolve(), digest, receipt
 
 
-def kickstart(receipt, password, port, scenario='server-flow', secure_boot=False):
+def device_timeout(arch, accel):
+    # ARM TCG can need more than Fedora's 45s just to start udev.
+    # Both mounts remain required. This is only for the disposable VM.
+    return ' systemd.default_device_timeout_sec=180s' if arch == 'aarch64' and accel == 'tcg' else ''
+
+
+def kickstart(receipt, password, port, scenario='server-flow', secure_boot=False, *, accel='kvm'):
     arch = receipt.get('architecture', 'x86_64')
     mode = 'on' if secure_boot else 'off'
     attest = base64.b64encode(Path(installer_vm_attest.__file__).read_bytes()).decode()
@@ -651,7 +657,7 @@ ignoredisk --only-use=vda
 zerombr
 clearpart --all --initlabel --drives=vda
 autopart{partitioning}
-bootloader --append="console=tty0 console={SERIAL[arch]},115200n8"
+bootloader --append="console=tty0 console={SERIAL[arch]},115200n8{device_timeout(arch, accel)}"
 bootc --source-imgref containers-storage:{receipt['embedded_source']} --target-imgref {receipt['payload']}
 reboot --eject
 {observer}
@@ -823,6 +829,7 @@ def run(args):
     accel = 'kvm' if os.access('/dev/kvm', os.R_OK | os.W_OK) else 'tcg'
     report['acceleration'] = accel
     report['secure_boot_requested'] = args.secure_boot
+    report['device_timeout_override'] = device_timeout(arch, accel).strip() or None
     report['firmware'] = {}
     record(f'Using {accel} on {arch}, requested Secure Boot {mode}')
 
@@ -872,7 +879,7 @@ def run(args):
         def log_message(self, *unused):
             pass
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    ks = kickstart(receipt, password, server.server_port, args.scenario, args.secure_boot).encode()
+    ks = kickstart(receipt, password, server.server_port, args.scenario, args.secure_boot, accel=accel).encode()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     vm = VM(root, evidence, iso, accel, arch, args.secure_boot)
     report['firmware_files'] = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -939,7 +946,7 @@ def run(args):
             # console for diagnosis even if default.target uses /usr/lib.
             trace += ' systemd.unit=anaconda.target'
         if slow:
-            trace += ' inst.xtimeout=600'
+            trace += ' inst.xtimeout=600' + device_timeout(arch, accel)
         grub('linux (cd0)/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Current-Installer '
                            f'inst.ks=http://10.0.2.2:{server.server_port}/test.ks inst.graphical '
                            f'ip=dhcp console=tty0 console={console},115200n8 selinux=1 enforcing=0' + trace)
@@ -950,10 +957,11 @@ def run(args):
         record('Installation kernel started through original ISO UEFI GRUB with test-only Kickstart answers')
         # Keep reading serial output and preserve screenshots even on installer failure.
         next_trace = time.monotonic() + 85
-        deadline = time.monotonic() + (600 if args.scenario == 'reject-btrfs' else 9600 if slow else 1800)
+        deadline = time.monotonic() + (11400 if slow else 600 if args.scenario == 'reject-btrfs' else 1800)
         awaiting_reset = arch == 'aarch64'
         while time.monotonic() < deadline:
-            result = vm.serial.expect(['current-vm login:', pexpect.TIMEOUT, pexpect.EOF], timeout=45)
+            result = vm.serial.expect(['current-vm login:', pexpect.TIMEOUT, pexpect.EOF,
+                                       'You are in emergency mode'], timeout=45)
             if result != 2:
                 vm.screenshot('installation-latest')
             if (evidence / 'install-error.log').exists() or (evidence / 'storage-rejected.log').exists():
@@ -974,16 +982,20 @@ def run(args):
                 if args.scenario == 'reject-btrfs':
                     raise RuntimeError('Btrfs rejection test unexpectedly reached installed login')
                 break
+            if result == 3:
+                raise RuntimeError('Guest entered emergency mode during installation or first boot')
             if result == 2:
                 if (not awaiting_reset or not (evidence / 'install-marker.log').is_file()
-                        or 'reboot: Restarting system' not in vm.serial.before
+                        or b'reboot: Restarting system' not in (evidence / 'installation-serial.log').read_bytes()
                         or vm.process.wait(timeout=30) != 0):
                     raise RuntimeError('VM serial disconnected without a successful installer reboot')
                 # Keep NVRAM and PCI devices. Do not select the disk via
                 # bootindex, create an entry or override firmware boot order.
                 vm.stop()
+                check_firmware('installer')
                 vm.start('installed')
                 awaiting_reset = False
+                deadline = time.monotonic() + (1500 if slow else 600)
                 record('Removed ARM installer CD after Anaconda reboot, retained disk and NVRAM')
                 continue
             if (args.trace_initrd or slow) and time.monotonic() >= next_trace:
@@ -1001,7 +1013,8 @@ def run(args):
         if 'Starting event loop for hub SummaryHub' not in anaconda or 'Wayland startup failed' in anaconda:
             raise RuntimeError('No graphical Anaconda summary on the automated boot')
         report['graphical_anaconda'] = True
-        check_firmware('installer')
+        if 'installer' not in report['firmware']:
+            check_firmware('installer')
         record('Anaconda reached post-install and rebooted into an authenticated login')
 
         def login(bootstrap, recovery=False):
@@ -1094,6 +1107,7 @@ def run(args):
                     'curl -fsS --max-time 30 --data-binary @"$HOME/current-vm-firmware.json" '
                     f'http://10.0.2.2:{server.server_port}/{stage}-firmware.log && test "$rc" = 0')
             check_firmware(stage)
+            command('test "$(findmnt -n -o FSTYPE -M /boot)" = xfs && test "$(findmnt -n -o FSTYPE -M /boot/efi)" = vfat')
             # Keep optional/version-dependent probes nonfatal, but retain each
             # status. Session execution and cross-boot marker retention below
             # are assertions, not an interpretation of warning text.
@@ -1516,9 +1530,12 @@ def run(args):
             command('code=$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" https://ghcr.io/v2/) && { test "$code" = 401 || test "$code" = 200; }')
 
         def wait_for_login():
-            if vm.serial.expect_exact(['current-vm login:', 'bad shim signature.'],
-                                      timeout=1500 if slow else 600):
+            outcome = vm.serial.expect_exact(['current-vm login:', 'bad shim signature.', 'You are in emergency mode'],
+                                             timeout=1500 if slow else 600)
+            if outcome == 1:
                 raise RuntimeError('GRUB rejected the kernel signature. Inspect the previous deployment in the boot menu.')
+            if outcome == 2:
+                raise RuntimeError('Installed deployment entered emergency mode')
 
         def reboot_to(stage, distribution, expected, desktop=None):
             request_reboot()
@@ -1619,7 +1636,7 @@ def run(args):
         vm.qmp.call('set_link', name='nic0', up=True)
         time.sleep(10)
         vm.serial.sendline('y')
-        outcome = vm.serial.expect(['Validated destination staged:', 'Setup failed:'], timeout=5400 if slow else 2400)
+        outcome = vm.serial.expect(['Validated destination staged:', 'Setup failed:'], timeout=7500 if slow else 2400)
         if outcome:
             vm.serial.expect('Retry this selection without repeating the questionnaire?', timeout=60)
             vm.serial.sendline('n')
@@ -1671,7 +1688,7 @@ def run(args):
             target_name = target_distribution + '-' + (target_desktop or 'server')
             staged = command(shlex.join(['sudo', 'current', 'rebase', '--image', target_name,
                                          '--channel', args.target_channel or args.channel,
-                                         '--revision', args.image_revision]), timeout=5400 if slow else 3600)
+                                         '--revision', args.image_revision]), timeout=7500 if slow else 3600)
             (evidence / 'rebase-staging.log').write_text(staged)
             target = staged_rebase(staged, target_name, args.image_revision)
             report['rebase_target'] = target
@@ -1683,7 +1700,7 @@ def run(args):
             record('Rebase, ordinary target reboot and exact source rollback retained account/data/network and enforcing SELinux')
             # A final Fedora reader verifies archives produced across older/newer
             # systemd versions, after source rollback was already qualified.
-            command('sudo bootc switch --enforce-container-sigpolicy --retain ' + shlex.quote(receipt['payload']), timeout=1800)
+            command('sudo bootc switch --enforce-container-sigpolicy --retain ' + shlex.quote(receipt['payload']), timeout=7200 if slow else 1800)
             reboot_to('recovery-bootstrap', 'fedora', recovery_identities(bootstrap_image, receipt['payload']))
             diagnostics('journal-final', 'fedora', verify_deferred=True)
             # Read with the original bootstrap's newer systemd. An EL9 reader
