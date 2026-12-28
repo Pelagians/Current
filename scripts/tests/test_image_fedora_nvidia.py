@@ -232,15 +232,22 @@ dnf() { echo "dnf $*"; }
 rpm() { echo kernel-test; }
 akmods() { :; }
 depmod() { :; }
-verify_modules() { echo verified; }
+verify_modules() { test -f /var/cache/akmods/nvidia/kmod-nvidia-kernel-test-580.rpm; echo verified; }
 build_akmod
 """
         with tempfile.TemporaryDirectory() as directory:
             builder = Path(directory) / 'akmodsbuild'
             builder.touch()
+            cache = Path(directory) / 'nvidia'
+            cache.mkdir()
+            keep = {'kmod-nvidia-other-580.rpm', 'kmod-nvidia-kernel-test-580.log', 'other.rpm'}
+            for filename in keep | {'kmod-nvidia-kernel-test-580.rpm'}:
+                (cache / filename).touch()
             body = BODY.replace('/usr/sbin/akmodsbuild', str(builder)).replace('/var/tmp', directory + '/tmp')
-            result = subprocess.run(['bash', '-c', body + stubs], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
+            body = (body + stubs).replace('/var/cache/akmods/nvidia', str(cache))
+            result = subprocess.run(['bash', '-c', body], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual({p.name for p in cache.iterdir()}, keep)
         self.assertIn('install nvidia-driver nvidia-persistenced nvidia-driver-cuda\n', result.stdout)
         self.assertFalse({'cuda', 'cuda-devel', 'cuda-toolkit'}.intersection(result.stdout.split()))
         self.assertEqual(result.stdout.splitlines()[-2:], ['dnf -y remove akmod-nvidia akmods kernel-devel', 'verified'])

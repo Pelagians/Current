@@ -45,6 +45,7 @@ cleanup_build_packages() {
   dnf -y remove akmod-nvidia akmods kernel-devel
   [[ "$(rpm -q kernel-core --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')" == "$kernel_version" ]]
   verify_modules
+  rm -f -- /var/cache/akmods/nvidia/kmod-nvidia-"${kernel_version}"-*.rpm
 }
 
 build_akmod() {

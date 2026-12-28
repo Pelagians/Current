@@ -12,6 +12,30 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Downloads(unittest.TestCase):
+    def test_just_cleans_up_downloads_even_on_checksum_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scratch = root / 'tmp'
+            scratch.mkdir()
+            sentinel = scratch / 'keep'
+            sentinel.touch()
+            release = root / '1.39.0'
+            release.mkdir()
+            archive = release / f'just-{release.name}-{os.uname().machine}-unknown-linux-musl.tar.gz'
+            (root / 'just').write_text('#!/bin/sh\necho just fixture\n')
+            subprocess.run(['tar', '-czf', archive, 'just'], cwd=root, check=True)
+            body = (ROOT / 'files/scripts/just-el9.sh').read_text()
+            body = body.replace('https://github.com/casey/just/releases/download', root.as_uri())
+            body = body.replace('/usr/local/bin', str(root / 'bin'))
+            for valid in (False, True):
+                checksum = hashlib.sha256(archive.read_bytes()).hexdigest() if valid else '0' * 64
+                (release / 'SHA256SUMS').write_text(f'{checksum}  {archive.name}\n')
+                result = subprocess.run(['bash'], input=body, cwd=scratch, text=True, capture_output=True,
+                                        env=dict(os.environ, TMPDIR=str(scratch)))
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+                self.assertEqual((root / 'bin/just').exists(), valid)
+                self.assertEqual(list(scratch.iterdir()), [sentinel])
+
     def run_install(self, architecture, bad_checksum=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
