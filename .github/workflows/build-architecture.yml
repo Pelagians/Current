@@ -38,7 +38,7 @@ jobs:
       - name: Build ${{ matrix.role }} image
         id: build
         continue-on-error: ${{ matrix.role == 'Workstation' }}
-        uses: blue-build/github-action@v1.14
+        uses: blue-build/github-action@v1.15
         with: &native_build_options
           recipe: ${{ steps.prepare.outputs.recipe }}
           skip_checkout: true
@@ -54,7 +54,7 @@ jobs:
         run: sleep 30
       - name: Retry workstation image
         if: ${{ matrix.role == 'Workstation' && steps.build.outcome == 'failure' }}
-        uses: blue-build/github-action@v1.14
+        uses: blue-build/github-action@v1.15
         with: *native_build_options
       - name: Record verified native digest
         env:
