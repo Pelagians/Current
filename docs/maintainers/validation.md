@@ -64,8 +64,10 @@ CI builds PR merge candidates automatically. Builds of branches other than
 
 ## Build-side contracts
 
-`scripts/image_matrix.py` owns TSV validation and recursive recipe includes.
-The renderer CLI, index publisher and composition validator use it.
+`scripts/image_matrix.py` shares the setup backend's TSV parser and walks
+recipe includes with PyYAML. It tracks build stages separately so builder
+packages cannot satisfy installed-image checks. The renderer CLI, index
+publisher and composition validator share the same inventory.
 `validate_image_recipes.py` checks composition. The shell entrypoint also checks
 CI wiring and invokes image regression discovery.
 
@@ -78,3 +80,8 @@ retained Distrobox mount repair with an unchanged backup. These are isolated
 fixtures; real retained-container upgrade qualification remains pending.
 Build download fixtures execute both CPU paths with real checksum verification
 and reject invalid checksums/unknown CPUs before installation.
+
+Unified setup tests are included in runtime discovery; native ISO wrapper tests
+are included in matrix discovery. Both use isolated fixtures. See
+[unified installer qualification](unified-installer.md#qualification-gates) for
+required installed-boot and cross-distribution evidence.

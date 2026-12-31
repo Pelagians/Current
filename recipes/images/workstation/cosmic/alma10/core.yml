@@ -7,9 +7,11 @@ image-version: 10
 platforms:
   - linux/amd64
   - linux/arm64
+stages:
+  - from-file: layers/alma10/bootupd-builder.yml
 modules:
   - from-file: layers/alma10/core.yml
   - from-file: layers/shared/workstation-modern.yml
   - from-file: layers/alma/cosmic.yml
-  - type: initramfs
-  - type: signing
+  - from-file: layers/shared/initramfs.yml
+  - from-file: layers/shared/signing.yml

@@ -140,12 +140,20 @@ fi
     def test_generated_selected_unit_does_not_break_persistent_enable(self):
         # Reproduce the boot failure: generator.early links the selected unit,
         # so systemctl --root enable <unit-name> treats it as a linked unit.
+        self.env['SYSTEMD_UNIT_PATH'] = '/run/systemd/generator.early:/etc/systemd/system:/run/systemd/system:/usr/lib/systemd/system'
         for desktop, unit in DESKTOPS.items():
             with self.subTest(desktop=desktop):
                 self.marker(desktop)
-                self.generate_boot(unit)
+                early = self.generate_boot(unit)
+                before = {p.name: os.readlink(p) for p in early.iterdir() if p.is_symlink()}
+                broken = subprocess.run([self.env['TEST_SYSTEMCTL'], '--root=' + str(self.root),
+                                         '--no-reload', 'enable', '--force', unit],
+                                        env=self.env, text=True, capture_output=True)
+                self.assertNotEqual(broken.returncode, 0)
+                self.assertIn('linked unit', broken.stderr)
                 self.run_helper()
                 self.assert_owner(unit)
+                self.assertEqual(before, {p.name: os.readlink(p) for p in early.iterdir() if p.is_symlink()})
                 calls = (self.root / "systemctl-calls").read_text()
                 self.assertIn(
                     f"--no-reload enable --force /usr/lib/systemd/system/{unit}",

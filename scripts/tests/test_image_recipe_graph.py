@@ -14,6 +14,39 @@ import validate_image_recipes as validator
 
 
 class RecipeGraph(unittest.TestCase):
+    def test_bootupd_backport_is_scoped_to_native_legacy_readers(self):
+        recipes = matrix.ROOT / 'recipes'
+        for recipe in [recipes / 'bootstrap.yml', *sorted((recipes / 'images').rglob('*.yml'))]:
+            graph = matrix.recipe_graph(recipe)
+            lane = next((name for name in ('alma9', 'alma10') if name in recipe.parts), None)
+            if recipe.name == 'bootstrap.yml':
+                lane = 'fedora'
+            stages = [path for path in graph if path.name == 'bootupd-builder.yml']
+            self.assertEqual(stages, [recipes / 'layers' / lane / 'bootupd-builder.yml'] if lane else [], recipe)
+            self.assertEqual(graph.count(recipes / 'layers/shared/bootupd-reader.yml'), int(bool(lane)), recipe)
+            if lane:
+                if lane != 'fedora':
+                    self.assertIn(f'from: quay.io/almalinuxorg/almalinux-bootc:{lane[4:]}@',
+                                  stages[0].read_text())
+                self.assertRegex(stages[0].read_text(), r'@sha256:[a-f0-9]{64}\n')
+                self.assertIn('stages:\n  - from-file: layers/' + lane + '/bootupd-builder.yml\nmodules:', recipe.read_text())
+
+    def test_el9_policy_directory_relabel_is_nonrecursive_and_destination_owned(self):
+        conf = matrix.ROOT / 'files/alma9/runtime/usr/lib/tmpfiles.d/current-selinux-targeted.conf'
+        entries = [line for line in conf.read_text().splitlines() if line and not line.startswith('#')]
+        self.assertEqual(entries, ['z /etc/selinux/targeted - - - -'])
+        layer = matrix.ROOT / 'recipes/layers/alma9/core.yml'
+        self.assertIn('source: alma9/runtime', layer.read_text())
+        for recipe in (matrix.ROOT / 'recipes/images').rglob('*.yml'):
+            self.assertEqual(layer in matrix.recipe_graph(recipe), 'alma9' in recipe.parts, recipe)
+
+    def test_kde_theme_is_a_vendor_default_with_a_checked_native_wallpaper(self):
+        defaults = matrix.ROOT / 'files/kde/shared/usr/lib/sddm/sddm.conf.d/zz-current-theme.conf'
+        self.assertIn('[Theme]\nCurrent=breeze\n', defaults.read_text())
+        layer = (matrix.ROOT / 'recipes/layers/shared/workstation-kde.yml').read_text()
+        self.assertIn('/usr/share/sddm/themes/breeze/Main.qml', layer)
+        self.assertIn('/usr/share/sddm/themes/breeze/theme.conf', layer)
+
     def test_nested_includes_preserve_order_and_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -27,6 +60,24 @@ class RecipeGraph(unittest.TestCase):
             with patch.object(matrix, 'ROOT', root):
                 steps = [(path, m['type']) for path, m in matrix.recipe_modules(recipe)]
                 self.assertEqual(steps, [(layer, 'files'), (inner, 'dnf'), (layer, 'script')] * 2)
+
+    def test_builder_includes_are_tracked_outside_the_installed_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'recipes/layers').mkdir(parents=True)
+            recipe = root / 'recipes/image.yml'
+            stage = root / 'recipes/layers/build.yml'
+            recipe.write_text('stages: [{from-file: layers/build.yml}]\nmodules: [{type: signing}]')
+            with patch.object(matrix, 'ROOT', root):
+                with self.assertRaisesRegex(SystemExit, 'missing'):
+                    matrix.recipe_graph(recipe)
+                stage.write_text('name: build\nmodules: [{type: dnf}]')
+                paths = []
+                self.assertEqual(list(matrix.recipe_modules(recipe, files=paths)), [(recipe, {'type': 'signing'})])
+                self.assertEqual(paths, [recipe, stage])
+                stage.write_text('name: build\nmodules: [{from-file: recipes/image.yml}]')
+                with self.assertRaisesRegex(SystemExit, 'recursive'):
+                    matrix.recipe_graph(recipe)
 
     def test_cycles_missing_files_and_unsupported_paths_fail(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -42,9 +93,11 @@ class RecipeGraph(unittest.TestCase):
 
     def test_nested_setup_must_run_before_its_consumers(self):
         row = next(row for row in matrix.load_rows() if row['image'] == 'alma9-cosmic')
-        for name, message in (('alma/core', 'alma/core.yml must precede'),
-                              ('alma/cosmic', 'alma/cosmic.yml must precede'),
-                              ('shared/workstation-common', 'install flatpak')):
+        for name, child, message in (
+            ('alma/core', 'core-base', 'alma/core.yml must precede'),
+            ('alma/cosmic', 'workstation-cosmic', 'alma/cosmic.yml must precede'),
+            ('shared/workstation-common', 'flatpak-base', 'install flatpak'),
+        ):
             with self.subTest(layer=name), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 shutil.copytree(matrix.ROOT / 'recipes', root / 'recipes')
@@ -52,7 +105,7 @@ class RecipeGraph(unittest.TestCase):
                 path = layers / (name + '.yml')
                 data = matrix.read_recipe(path)
                 steps = data['modules']
-                include = next(m for m in steps if 'from-file' in m)
+                include = {'from-file': f'layers/shared/{child}.yml'}
                 steps.remove(include)
                 steps.insert(0, include)
                 path.write_text(yaml.safe_dump(data))
@@ -74,8 +127,13 @@ class RecipeGraph(unittest.TestCase):
                             self.assertEqual(module['type'], 'script', path)
                             linked = True
                         if {'dnf', 'dnf4', 'dnf5'}.intersection(command.split()):
-                            self.assertEqual(module['type'], 'script', path)
                             self.assertNotIn('dnf clean', command, path)
+                            if path.name == 'bootupd-reader.yml':
+                                self.assertTrue(linked)
+                                self.assertIn('--mount=type=tmpfs,dst=/var/cache/libdnf5', command)
+                                self.assertIn("dnf -y --disablerepo='*' install", command)
+                                continue
+                            self.assertEqual(module['type'], 'script', path)
                             if alma and not linked:
                                 self.assertIn('--setopt=cachedir=/var/cache/libdnf5', command, path)
                 self.assertEqual(linked, alma)

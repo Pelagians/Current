@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Verify architecture filtering and the actual rebase shell with safe stubs."""
+"""Verify architecture filtering and the installed rebase picker with safe stubs."""
 import csv
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -41,16 +42,19 @@ class Architectures(unittest.TestCase):
         self.assertEqual(lanes('kde'), lanes('gnome'))
         self.assertEqual(lanes('kde'), lanes('cosmic'))
 
-    def test_ci_rendering_requires_architecture_and_filters_roles(self):
-        import json
-        jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
-        producer = jobs['validate']
-        render = next(step['run'] for step in producer['steps'] if step.get('id') == 'render')
+    def render_matrices(self, producer, vm_only):
+        render = next(step for step in producer['steps'] if step.get('id') == 'render')
+        self.assertEqual(render['env']['INSTALLER_VM_ONLY'], '${{ inputs.installer_vm_only || false }}')
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'output'
-            subprocess.run(['bash', '-ec', render], cwd=ROOT, check=True,
-                           env=dict(os.environ, GITHUB_OUTPUT=str(output)))
-            matrices = dict(line.split('=', 1) for line in output.read_text().splitlines())
+            subprocess.run(['bash', '-ec', render['run']], cwd=ROOT, check=True,
+                           env=dict(os.environ, GITHUB_OUTPUT=str(output), INSTALLER_VM_ONLY=vm_only))
+            return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+    def test_ci_rendering_requires_architecture_and_filters_roles(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
+        producer = jobs['validate']
+        matrices = self.render_matrices(producer, 'false')
         self.assertEqual(set(matrices), {'amd64', 'arm64'})
 
         native = yaml.safe_load((ROOT / '.github/workflows/build-architecture.yml').read_text())['jobs']['native-images']
@@ -78,6 +82,16 @@ class Architectures(unittest.TestCase):
         result = subprocess.run(cli, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_vm_builds_cover_only_native_standard_targets(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
+        matrices = self.render_matrices(jobs['validate'], 'true')
+        self.assertCountEqual([item['name'] for item in json.loads(matrices['amd64'])],
+                              [row['image'] for row in matrix.load_rows()
+                               if row['architecture'] == 'x86_64' and row['driver'] == 'standard'])
+        self.assertEqual(jobs['x64-images']['if'], '${{ !inputs.cosmic_repairs_only }}')
+        for job in ('arm64-images', 'publish-indexes'):
+            self.assertIn('!inputs.installer_vm_only && !inputs.cosmic_repairs_only', jobs[job]['if'])
+
     def test_rejects_unknown_architecture_and_unqualified_arm_driver(self):
         for changes in ({'architecture': 'riscv64'},
                         {'architecture': 'aarch64', 'platform': 'alma10', 'driver': 'nvidia-580'},
@@ -94,7 +108,7 @@ class Architectures(unittest.TestCase):
                     matrix.load_rows()
 
     def run_picker(self, architecture, legacy=False, expected_success=True,
-                   rows=None, selected_image=None, arch_matrix=False):
+                   rows=None, selected_image=None, arch_matrix=False, gpu=None, driver='standard'):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             fields = [f for f in matrix.FIELDS if f not in ('architecture', 'legacy-image')] if legacy else [f for f in matrix.FIELDS if f != 'legacy-image'] if arch_matrix else matrix.FIELDS
@@ -109,49 +123,66 @@ class Architectures(unittest.TestCase):
                 writer = csv.DictWriter(handle, fieldnames=fields, delimiter='\t', extrasaction='ignore')
                 writer.writeheader(); writer.writerows(rows)
             scripts = {
-                'curl': '''#!/bin/bash
-set -e
-while (($#)); do
-  if [[ "$1" == --output ]]; then output="$2"; shift; fi
-  shift
-done
-cp "$TEST_MATRIX" "$output"
-printf 200
-''',
-                'fzf': '''#!/bin/bash
+                'curl': '#!/bin/bash\ncat "$TEST_MATRIX"\n',
+                'fzf': """#!/bin/bash
 cat > "$TEST_DIR/choices"
 if [[ -n "$TEST_SELECTION" ]]; then
-  awk -F'|' -v image="$TEST_SELECTION:latest" '$6 == " " image { print; exit }' "$TEST_DIR/choices"
+  awk -F'|' -v image="$TEST_SELECTION" '$6 == " " image { print; exit }' "$TEST_DIR/choices"
 else
   head -n 1 "$TEST_DIR/choices"
 fi
-''',
-                'uname': '#!/bin/bash\nprintf "%s\\n" "$TEST_ARCH"\n',
+""",
                 'sudo': '#!/bin/bash\nprintf "%s\\n" "$*" > "$TEST_DIR/sudo-call"\n',
             }
             for name, content in scripts.items():
                 script = tmp / name; script.write_text(content); script.chmod(0o755)
-            # Execute the installed helper; all external effects are stubbed.
-            recipe = ROOT / 'files/justfiles/usr/libexec/current-rebase'
+            # Run the shipped wrapper and picker against an isolated hardware
+            # root. All privileged operations stop at the stubbed sudo boundary.
+            (tmp / 'sys/firmware/efi/efivars').mkdir(parents=True)
+            (tmp / 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c').write_bytes(bytes(5))
+            (tmp / 'proc').mkdir()
+            (tmp / 'proc/cpuinfo').write_text(
+                'flags : cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave')
+            if gpu:
+                pci = tmp / 'sys/bus/pci/devices/0000:01:00.0'
+                pci.mkdir(parents=True)
+                for key, value in (('class', '030000'), ('vendor', '10de'), ('device', gpu)):
+                    (pci / key).write_text('0x' + value)
+            helper = ROOT / 'files/justfiles/usr/libexec/current-rebase'
+            source = helper.read_text().replace('"/usr/lib"', '"' + str(ROOT / 'files/setup/usr/lib') + '"')
+            source = source.replace('raise SystemExit(main())', """
+import os
+from pathlib import Path
+from current_setup import rebase
+os.geteuid = lambda: 1000
+rebase.MATRIX = Path(os.environ["INSTALLED_MATRIX"])
+rebase.COMPATIBILITY = Path(os.environ["COMPATIBILITY"])
+discover = rebase.hardware.discover
+rebase.hardware.discover = lambda: discover(Path(os.environ["TEST_DIR"]), os.environ["TEST_ARCH"])
+raise SystemExit(main())""")
             env = dict(os.environ, TEST_ARCH=architecture, TEST_DIR=str(tmp), TEST_MATRIX=str(file),
-                       TEST_SELECTION=selected_image or '',
+                       INSTALLED_MATRIX=str(matrix.MATRIX_FILE),
+                       COMPATIBILITY=str(ROOT / 'files/setup/usr/share/current/setup-compatibility.json'),
+                       CURRENT_REGISTRY_NAMESPACE='ghcr.io/pelagians', TEST_SELECTION=selected_image or '',
                        PATH=str(tmp) + ':' + os.environ['PATH'])
-            result = subprocess.run(['bash', str(recipe)], env=env, text=True, capture_output=True)
+            result = subprocess.run(['bash', '-c', source], env=env, text=True, capture_output=True)
             if expected_success:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 choices = (tmp / 'choices').read_text().splitlines()
                 native = 'aarch64' if architecture in ('aarch64', 'arm64') else 'x86_64'
                 self.assertTrue(all(line.startswith(native + ' | ') for line in choices))
-                expected_images = [r['image'] for r in rows if r['architecture'] == native]
-                self.assertEqual([line.split('|')[5].strip().removesuffix(':latest')
+                expected_images = [r['image'] for r in matrix.load_rows()
+                                   if r['architecture'] == native and r['driver'] == driver]
+                self.assertCountEqual([line.split('|')[5].strip()
                                   for line in choices], expected_images)
                 for line in choices:
                     if "-kde" in line:
                         self.assertEqual(line.split("|")[2].strip(), "KDE")
                 self.assertIn('Detected architecture: ' + native, result.stdout)
                 sudo_call = (tmp / 'sudo-call').read_text()
-                self.assertEqual(sudo_call, 'bootc switch ghcr.io/pelagians/' +
-                                 (selected_image or expected_images[0]) + ':latest\n')
+                self.assertEqual(sudo_call, '/usr/libexec/current-rebase --selection ' +
+                                 (selected_image or choices[0].split('|')[-1].strip()) +
+                                 ' --namespace ghcr.io/pelagians\n')
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse((tmp / 'sudo-call').exists())
@@ -171,7 +202,7 @@ fi
 
     def test_picker_rejects_unsupported_machine_architecture(self):
         result = self.run_picker('riscv64', expected_success=False)
-        self.assertIn('Unsupported machine architecture: riscv64', result.stderr)
+        self.assertIn('Unsupported CPU architecture', result.stderr)
 
     def test_picker_rejects_image_names_mislabeled_with_another_architecture(self):
         for arch in ('x86_64', 'aarch64'):
@@ -185,7 +216,16 @@ fi
     def test_picker_selects_each_fedora_arm_r580_image(self):
         for environment in ('server', 'gnome', 'cosmic', 'kde'):
             with self.subTest(environment=environment):
-                self.run_picker('aarch64', selected_image=f'fedora-{environment}-nvidia-580')
+                self.run_picker('aarch64', selected_image=f'fedora-{environment}-nvidia-580',
+                                gpu='1b80', driver='nvidia-580')
+
+    def test_picker_gpu_filter_does_not_offer_incompatible_drivers(self):
+        for arch in ('x86_64', 'aarch64'):
+            for gpu, driver in [('2684', 'nvidia-open'), ('1b80', 'nvidia-580'), ('ffff', 'standard')]:
+                with self.subTest(arch=arch, gpu=gpu):
+                    self.run_picker(arch, gpu=gpu, driver=driver)
+            self.run_picker(arch, gpu='1b80', selected_image='fedora-kde-nvidia-open', expected_success=False)
+            self.run_picker(arch, selected_image='fedora-kde-nvidia-580', expected_success=False)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

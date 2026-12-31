@@ -12,12 +12,36 @@ on:
     paths-ignore:
       - "**.md"
   workflow_dispatch:
+    inputs:
+      installer_vm_only:
+        description: Build signed standard x86_64 destinations for disposable VMs without publishing shared indexes
+        type: boolean
+        default: false
+      cosmic_repairs_only:
+        description: Build isolated COSMIC repair candidates without publishing normal image tags
+        type: boolean
+        default: false
+      cosmic_repairs_seed_run:
+        description: Optional completed repair run with reusable matching native RPM artifacts
+        type: string
+        default: ''
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.cosmic_repairs_only && 'cosmic-repairs' || inputs.installer_vm_only && 'installer-vm' || 'images' }}
   cancel-in-progress: true
 
 jobs:
+  cosmic-repairs:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.cosmic_repairs_only }}
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/test-cosmic-repairs.yml
+    with:
+      seed_run: ${{ inputs.cosmic_repairs_seed_run }}
+    secrets: inherit
+
   validate:
     name: Validate and prepare image matrices
     runs-on: ubuntu-latest
@@ -32,14 +56,21 @@ jobs:
         run: bash scripts/validate-image-matrix.sh
       - name: Render AMD64 and ARM64 image matrices
         id: render
+        env:
+          INSTALLER_VM_ONLY: ${{ inputs.installer_vm_only || false }}
         run: |
           set -euo pipefail
-          amd64="$(python3 scripts/render-image-matrix.py gha --architecture x86_64)"
+          filters=()
+          if [[ "$INSTALLER_VM_ONLY" == true ]]; then
+            filters+=(--driver standard)
+          fi
+          amd64="$(python3 scripts/render-image-matrix.py gha --architecture x86_64 "${filters[@]}")"
           arm64="$(python3 scripts/render-image-matrix.py gha --architecture aarch64)"
           printf 'amd64=%s\narm64=%s\n' "$amd64" "$arm64" >> "$GITHUB_OUTPUT"
 
   x64-images:
     name: X64 images
+    if: ${{ !inputs.cosmic_repairs_only }}
     needs: validate
     permissions:
       contents: read
@@ -54,6 +85,7 @@ jobs:
 
   arm64-images:
     name: ARM64 images
+    if: ${{ !inputs.installer_vm_only && !inputs.cosmic_repairs_only }}
     needs: validate
     permissions:
       contents: read
@@ -69,7 +101,7 @@ jobs:
   publish-indexes:
     name: Publish verified multi-architecture indexes
     needs: [x64-images, arm64-images]
-    if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !inputs.installer_vm_only && !inputs.cosmic_repairs_only && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -38,7 +38,8 @@ Supported published tags are short and come from the shipped image matrix rather
 
 ## How images relate
 
-- Every recipe builds from a distro core that includes `shared/core-base.yml`.
+- Each published destination builds from a distro core that includes `shared/core-base.yml`.
+- `bootstrap.yml` builds the [experimental installer payload](../docs/maintainers/unified-installer.md) separately from the published matrix. It shares setup, initramfs and signing with the destinations.
 - Workstation recipes build from an explicit distro core plus the shared workstation and environment layers.
 - Fedora has both workstation and server recipes.
 - The machine-readable support contract lives in `files/base/runtime/usr/share/current/image-matrix.tsv`.

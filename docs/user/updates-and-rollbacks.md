@@ -38,15 +38,21 @@ To switch roles, environments, distro lanes, or driver lanes:
 current rebase
 ```
 
-The picker detects your running machine's CPU architecture and displays only
-matching images: x86_64 on x64, or aarch64 on ARM64. It prints the detected
-architecture and uses the shared image name on both CPUs. The OCI index selects
-the native build. Unsupported architectures, mismatched image names and a matrix with no
-matching entries stop before `bootc switch` is called.
+The picker compares the stable inventory with the catalogue installed on your
+machine. It applies the same UEFI, architecture, CPU, graphics and Secure Boot
+checks as first-boot setup. Review the detected driver and any warnings before
+confirming. Unknown GPUs may require manual selection of a standard image.
+Finish any pending first-boot setup, staged deployment or rollback before rebasing.
 
-This requires the updated picker and image matrix. Once released, use
-`sudo bootc upgrade` and reboot to install the updated picker on an older image.
-CPU architecture cannot be changed by rebasing.
+Current checks the native image metadata and signing policy, stages the immutable
+digest, then verifies the staged deployment. Reboot when ready. If verification
+fails, inspect `sudo bootc status` before rebooting.
+
+On versions of [bootc supporting `switch --target-imgref`](https://bootc.dev/bootc/man/bootc-switch.8.html),
+the picker records the shared `:latest` reference for subsequent upgrades.
+On older versions it warns you before staging a pinned image. While pinned,
+run `current rebase` again to choose a newer digest. A normal `bootc upgrade`
+cannot advance a digest pin.
 
 Workstation images re-apply the expected display manager on boot after a switch to repair stale `display-manager.service` links.
 

@@ -36,8 +36,9 @@ filenames such as `core.yml` do not define public roles. `legacy-image` identifi
 supported ARM migration aliases. New references use
 `ghcr.io/pelagians/<image>:<tag>` and let the OCI index select the native platform.
 
-`scripts/image_matrix.py` validates the schema, naming, allowed combinations and
-recipe includes. The renderer CLI, publisher and build validators share it:
+`scripts/image_matrix.py` uses the installed `current_setup.matrix` parser for
+schema, naming and combination checks. It also walks recipe includes for
+build validation. The renderer CLI and publisher read the same inventory.
 
 ```bash
 python3 scripts/render-image-matrix.py recipes
@@ -45,9 +46,10 @@ python3 scripts/render-image-matrix.py gha --architecture aarch64 workstation-im
 python3 scripts/render-image-matrix.py rebase
 ```
 
-The runtime picker stays a Bash/awk implementation so installed images need no
-build-side Python modules. Compatibility fixtures exercise its three supported
-TSV formats and native CPU filtering.
+The Python rebase picker and first-boot wizard share hardware discovery and
+image eligibility checks. The downloaded TSV can narrow the installed catalogue.
+Fixtures exercise all three TSV formats and native CPU and GPU filtering.
+PyYAML is only required for build-side recipe validation.
 
 ## CI and qualification
 

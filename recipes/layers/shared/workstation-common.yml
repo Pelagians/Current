@@ -20,6 +20,8 @@ modules:
         - alsa-ucm
         - alsa-utils
         - attr
+        - avahi
+        - avahi-tools
         - bash-completion
         - bluez
         - bolt
@@ -74,6 +76,7 @@ modules:
         - libcamera-tools
         - libsane-hpaio
         - logrotate
+        - nss-mdns
         - orca
         - pavucontrol
         - pciutils
@@ -156,6 +159,10 @@ modules:
     files:
       - source: workstation/shared
         destination: /
+
+  - type: script
+    scripts:
+      - setup-avahi-account.sh
 
   # Graphical login and suspend policy.
   - type: containerfile

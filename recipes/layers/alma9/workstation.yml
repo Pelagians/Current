@@ -2,6 +2,11 @@
 modules:
   - from-file: layers/shared/workstation-common.yml
 
+  - type: files
+    files:
+      - source: workstation/alma9
+        destination: /
+
   - type: dnf
     install:
       install-weak-deps: false

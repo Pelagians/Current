@@ -6,8 +6,10 @@ image-version: 9
 platforms:
   - linux/amd64
   - linux/arm64
+stages:
+  - from-file: layers/alma9/bootupd-builder.yml
 modules:
   - from-file: layers/alma9/core.yml
   - from-file: layers/shared/server.yml
-  - type: initramfs
-  - type: signing
+  - from-file: layers/shared/initramfs.yml
+  - from-file: layers/shared/signing.yml

@@ -19,6 +19,11 @@ modules:
 
   - from-file: layers/alma/core.yml
 
+  - type: files
+    files:
+      - source: alma9/runtime
+        destination: /
+
   - type: containerfile
     snippets:
       - RUN ln -sf /usr/sbin/semodule /usr/bin/semodule || true

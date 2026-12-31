@@ -1,6 +1,17 @@
 #!/bin/sh
 set -eu
 
+if [ "${1:-}" = setup ]; then
+  shift
+  exec /usr/libexec/current-setup "$@"
+fi
+
+# Pass structured options as argv, without interpolating them into a Just recipe.
+if [ "${1:-}" = rebase ] && [ -x /usr/libexec/current-rebase ]; then
+  shift
+  exec /usr/libexec/current-rebase "$@"
+fi
+
 JUSTFILE="/usr/share/current/just/index.just"
 
 if [ ! -f "$JUSTFILE" ]; then

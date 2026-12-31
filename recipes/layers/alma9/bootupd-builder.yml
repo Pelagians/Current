@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/stage-v1.json
+name: bootupd-builder
+# BlueBuild stage setup requires full coreutils and curl before the script runs.
+from: quay.io/almalinuxorg/almalinux-bootc:9@sha256:ba00efe35aad30ddaefa89feb37419e3d840274647d9fa29bec4ad391d5e7832
+modules:
+  - type: containerfile
+    snippets:
+      - RUN --mount=type=bind,from=stage-files,src=/files/bootupd,dst=/src,ro bash /src/build.sh

@@ -8,6 +8,8 @@ modules:
       - if [ -d /var/cache/dnf ]; then rmdir /var/cache/dnf; fi
       - ln -sT libdnf5 /var/cache/dnf
 
+  - from-file: layers/shared/bootupd-reader.yml
+
   - type: dnf
     install:
       packages:

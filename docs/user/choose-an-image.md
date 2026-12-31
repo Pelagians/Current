@@ -1,5 +1,9 @@
 # Choose An Image
 
+The experimental [first-boot setup wizard](setup.md) applies hardware constraints
+to this same inventory and explains its recommendation. Unknown hardware and
+unqualified transitions are explicitly disclosed.
+
 Current is an image ecosystem. Choose the image that best matches the machine's hardware and workflow.
 
 Public image names follow this technical grammar:
@@ -36,6 +40,30 @@ Boot/GPU qualification remains separate from a successful image build.
 - images without a driver suffix are the standard lane
 - `nvidia-open`: newer supported NVIDIA GPUs on Alma 9, Alma 10 and Fedora candidates
 - `nvidia-580`: supported proprietary R580 lane; Alma 9 uses prebuilt module-stream kmods and Fedora builds modules during image build with akmods
+
+Setup and rebase compare PCI IDs, including subsystem IDs when the model
+requires them, against an offline NVIDIA catalogue. The picker shows one
+driver variant per eligible distribution and environment.
+
+| Detected graphics | Selection |
+| --- | --- |
+| Intel, AMD, recognized virtual display or headless | Standard |
+| Supported Maxwell, Pascal or Volta | NVIDIA 580 |
+| Supported Turing or newer | NVIDIA open |
+| Multiple NVIDIA GPUs | Prefer open when all support it. Use 580 only when all support that branch. |
+| Unknown NVIDIA ID, no common driver or unverified Secure Boot enrollment | Manual standard fallback with a warning |
+
+For example, a GTX 1080 and an RTX 4090 together require the shared 580
+option. A GTX 1080 and an open-only RTX 5090 have no common NVIDIA option.
+Adding an Intel or AMD integrated GPU keeps the NVIDIA requirements in effect.
+A standard fallback can lack acceleration or even a usable graphical login.
+
+Automatic selection omits distributions missing the required driver. If you
+explicitly choose Alma 10 for a 580-only GPU, setup warns and requires a
+manual standard choice. You can instead choose Fedora, or Alma 9 on x86_64.
+Use `current setup plan --role workstation --desktop kde` to inspect decisions
+without changing the system. Matching a table entry does not qualify the board,
+kernel module, firmware, display routing or Secure Boot.
 
 ## Supported images
 

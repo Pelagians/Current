@@ -5,9 +5,11 @@ base-image: quay.io/almalinuxorg/almalinux-bootc
 image-version: 9
 platforms:
   - linux/amd64
+stages:
+  - from-file: layers/alma9/bootupd-builder.yml
 modules:
   - from-file: layers/alma9/core.yml
   - from-file: layers/shared/server.yml
   - from-file: layers/alma9/nvidia-580.yml
-  - type: initramfs
-  - type: signing
+  - from-file: layers/shared/initramfs.yml
+  - from-file: layers/shared/signing.yml

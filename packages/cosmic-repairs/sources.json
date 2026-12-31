@@ -1,0 +1,76 @@
+{
+  "alma9": {
+    "packages": {
+      "cosmic-initial-setup": {
+        "version": "1.9.0-1.el9",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/epel-9-x86_64/Packages/c/cosmic-initial-setup-1.9.0-1.el9.src.rpm",
+        "sha256": "c74c37bd81a1b1af9b813d86b563f95f75666e8e05de879fb56304c359d3f057",
+        "patch": "setup-bounded-window.patch"
+      },
+      "xdg-desktop-portal-cosmic": {
+        "version": "1.9.0-1.el9",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/epel-9-x86_64/Packages/x/xdg-desktop-portal-cosmic-1.9.0-1.el9.src.rpm",
+        "sha256": "73472006d24c898434eaf0061c11c98cfc53d492ed9be4649c57cf6a8d40ef77",
+        "patch": "portal-disconnect.patch"
+      },
+      "cosmic-panel": {
+        "version": "1.9.0-1.el9",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/epel-9-x86_64/Packages/c/cosmic-panel-1.9.0-1.el9.src.rpm",
+        "sha256": "67591d4d482c0c5eb5120d18a53734ffd1787d6f464b294a006e18ce77844c47",
+        "patch": "panel-transparent-repaint.patch"
+      },
+      "cosmic-osk": {
+        "version": "1.9.0-1.el9",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/epel-9-x86_64/Packages/c/cosmic-osk-1.9.0-1.el9.src.rpm",
+        "sha256": "4c32ebb91e85fdc75b887b9d450094cce5e4cc07f0e6203b182676751acd42c5",
+        "patch": "osk-keymap-compat.patch"
+      }
+    },
+    "base": "ghcr.io/pelagians/alma9-cosmic@sha256:529cd8eee9cd141c377c89b80961155aeadbea96ea517ce81d706978ffde4d74",
+    "base_revision": "56c836bd33e686909cc4b307094cc69c89d1e51d"
+  },
+  "alma10": {
+    "packages": {
+      "cosmic-panel": {
+        "version": "1.12.0-1.el10",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-panel-1.12.0-1.el10.src.rpm",
+        "sha256": "248554ac75eec6a2b1aebe157749216b0e6f274cc3a7be9c96159d1e54c80e74",
+        "patch": "panel-transparent-repaint.patch"
+      },
+      "xdg-desktop-portal-cosmic": {
+        "version": "1.12.0-1.el10",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/x/xdg-desktop-portal-cosmic-1.12.0-1.el10.src.rpm",
+        "sha256": "3b0b9dc95efbbe19c1ba40ed8fef018fdd05ec00993fbd40eb39fefae61197e3",
+        "patch": "portal-disconnect.patch"
+      },
+      "cosmic-initial-setup": {
+        "version": "1.12.0-1.el10",
+        "url": "https://download.copr.fedorainfracloud.org/results/ligenix/enterprise-cosmic/rhel+epel-10-x86_64/Packages/c/cosmic-initial-setup-1.12.0-1.el10.src.rpm",
+        "sha256": "164f96cbbfda44787c7754d242cc62b42a658315c9bf3cc75b6e4fab8ef3b6af",
+        "patch": "setup-bounded-window.patch",
+        "wayland_patch": "setup-wayland-teardown.patch",
+        "repair": 2
+      }
+    },
+    "base": "ghcr.io/pelagians/alma10-cosmic@sha256:162193ca11d06db53fba96560cdba0aba0c52512f6c69ade48169769dec62a1d",
+    "base_revision": "56c836bd33e686909cc4b307094cc69c89d1e51d"
+  },
+  "fedora": {
+    "packages": {
+      "xdg-desktop-portal-cosmic": {
+        "version": "1.12.0-2.fc45",
+        "url": "https://kojipkgs.fedoraproject.org/packages/xdg-desktop-portal-cosmic/1.12.0/2.fc45/src/xdg-desktop-portal-cosmic-1.12.0-2.fc45.src.rpm",
+        "sha256": "055d0447f108cf2b3277dc49ed3fb324baecc2c1f48f0fdc10f78d5ce0a5b209",
+        "patch": "portal-disconnect.patch"
+      },
+      "cosmic-initial-setup": {
+        "version": "1.12.0-2.fc45",
+        "url": "https://kojipkgs.fedoraproject.org/packages/cosmic-initial-setup/1.12.0/2.fc45/src/cosmic-initial-setup-1.12.0-2.fc45.src.rpm",
+        "sha256": "9d0fc51a591ba3f1462c5c28ff36c9a23c5c9df388020747d7019ed919c95cba",
+        "patch": "setup-bounded-window.patch"
+      }
+    },
+    "base": "ghcr.io/pelagians/fedora-cosmic@sha256:3ec884f1a7a5335e1e3e98147c278ac914ef68ba2cb5b9d024700e0949cafe91",
+    "base_revision": "56c836bd33e686909cc4b307094cc69c89d1e51d"
+  }
+}

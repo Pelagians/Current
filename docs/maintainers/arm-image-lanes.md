@@ -1,5 +1,11 @@
 # ARM64 image candidates
 
+See the [ARM64 installer VM results](unified-installer.md#arm64-aavmf-results)
+for graphical Anaconda and Fedora server rebases with Secure Boot on.
+Fedora to Alma 9 and Alma 10 to Fedora passed with Secure Boot off.
+These results apply to the recorded AAVMF guests and digests.
+The generic UEFI installer remains experimental. Apple Silicon/Asahi is unsupported.
+
 `build.yml` validates the recipes and renders both matrices from the shipped TSV
 manifest. It passes each matrix to `build-architecture.yml`. x64 uses
 `ubuntu-latest` and ARM64 uses
@@ -19,9 +25,9 @@ server, GNOME, COSMIC and KDE recipes, reusing the existing role, desktop and bo
 | Alma 10 | standard, NVIDIA open | 8 |
 | Fedora | standard, NVIDIA open, NVIDIA 580 | 12 |
 
-Driver support requires package builds and hardware qualification. These are generic aarch64
-bootc/UEFI candidates; they do not provide an Apple Silicon/Asahi hardware port
-or an ARM installer ISO.
+Driver support requires package builds and hardware qualification. The
+experimental ISO targets generic aarch64 UEFI machines. A successful build
+does not establish support for a particular board, firmware or GPU.
 
 ## Package differences
 
@@ -139,11 +145,11 @@ bluebuild generate --platform linux/arm64 recipes/images/server/fedora/server.ym
 bluebuild build --platform linux/arm64 --no-sign recipes/images/server/fedora/server.yml
 ```
 
-The architecture tests exercise the actual rebase shell with isolated curl,
-fzf, uname and sudo stubs, including rejection of mismatched image names and
-selection of all four Fedora ARM R580 references, plus matrix validation,
-role/architecture filtering and the Alma open module license check.
-The workstation helper's separate tests are architecture independent.
+The architecture tests exercise the installed picker against synthetic sysfs
+and CPU data with curl, fzf and sudo stubs. They cover name mismatches, GPU
+filtering and all four Fedora ARM R580 references. Separate backend tests mock
+bootc and registry metadata. The workstation helper's separate tests are
+architecture independent.
 
 Local results on 2026-09-30, using native BlueBuild 0.9.37 and Podman:
 

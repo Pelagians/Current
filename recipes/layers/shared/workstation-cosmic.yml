@@ -9,6 +9,7 @@ modules:
       packages:
         - NetworkManager-openconnect-gnome
         - nm-connection-editor
+        - iso-codes
         - cosmic-session
         - cosmic-comp
         - cosmic-panel
@@ -65,6 +66,16 @@ modules:
     snippets:
       - RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro /usr/bin/bash /tmp/files/scripts/configure-units.sh enable cosmic-ext-storage-daemon.service
 
+  # Data-only bundle: checked native RPMs, no build tools or source archives in
+  # the installed image. ARM retains its native packages until separately tested.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN --mount=type=bind,from=stage-files,src=/files,dst=/tmp/files,ro
+        --mount=type=bind,from=ghcr.io/pelagians/current-cosmic-repairs@sha256:4692a6f22854a76e1e1e96f63bb8c2e0c7c36f4989fba63eb29f2b810aec2367,src=/,dst=/tmp/current-cosmic-repairs,ro
+        --mount=type=tmpfs,dst=/var/cache/libdnf5
+        python3 /tmp/files/scripts/install-cosmic-repairs.py --image-build /tmp/current-cosmic-repairs
+
   - type: files
     files:
       - source: cosmic/shared
@@ -81,6 +92,10 @@ modules:
         test -f /usr/share/xdg-desktop-portal/cosmic-portals.conf;
         grep -q '^default=cosmic;gtk;' /usr/share/xdg-desktop-portal/cosmic-portals.conf;
         grep -q '^org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/cosmic-portals.conf
+
+  - type: script
+    scripts:
+      - cosmic-locale-compat.sh
 
   - type: default-flatpaks
     configurations:

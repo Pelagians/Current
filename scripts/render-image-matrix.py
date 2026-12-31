@@ -72,6 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     gha = subparsers.add_parser('gha', help='emit a GitHub Actions matrix JSON array')
     gha.add_argument('--architecture', choices=sorted(ALLOWED_ARCHITECTURES), required=True)
     gha.add_argument('--platform', choices=sorted(ALLOWED_PLATFORMS))
+    gha.add_argument('--driver', choices=sorted(ALLOWED_DRIVERS))
     gha.add_argument('job', nargs='?', choices=sorted(ALLOWED_JOBS))
     gha.set_defaults(func=cmd_gha)
 

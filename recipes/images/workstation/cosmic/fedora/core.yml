@@ -11,5 +11,5 @@ modules:
   - from-file: layers/fedora/core.yml
   - from-file: layers/shared/workstation-modern.yml
   - from-file: layers/fedora/cosmic.yml
-  - type: initramfs
-  - type: signing
+  - from-file: layers/shared/initramfs.yml
+  - from-file: layers/shared/signing.yml

@@ -6,7 +6,7 @@ from collections import defaultdict
 import re
 
 from image_matrix import (ALLOWED_PLATFORMS, ROOT, die, load_rows, managed_flatpaks,
-                          read_recipe, recipe_modules, rpm_packages)
+                          read_recipe, recipe_graph, recipe_modules, rpm_packages)
 
 LAYERS = ROOT / 'recipes/layers'
 
@@ -53,6 +53,10 @@ def validate_recipe(row, platforms):
     for distro in ALLOWED_PLATFORMS:
         check(f'{distro}/core', platform == distro)
     check('alma/core', alma, before='shared/core-base')
+    check('shared/bootupd-reader', alma, before='shared/core-base')
+    check('shared/setup', before='shared/initramfs')
+    check('shared/initramfs', before='shared/signing')
+    check('shared/signing')
     workstation_layer = 'alma9/workstation' if platform == 'alma9' else 'shared/workstation-modern'
     check('shared/core-base', before='shared/workstation-common' if workstation else 'shared/server')
     check('shared/server', not workstation)
@@ -168,7 +172,8 @@ def main():
     for row in rows:
         images[row['image']].append(row)
 
-    used = set()
+    # The bootstrap uses shared layers but is outside the published inventory.
+    used = set(recipe_graph(ROOT / 'recipes/bootstrap.yml'))
     for builds in images.values():
         platforms = {'linux/arm64' if row['architecture'] == 'aarch64' else 'linux/amd64' for row in builds}
         used.update(validate_recipe(builds[0], platforms))

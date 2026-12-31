@@ -70,6 +70,8 @@ modules:
     snippets:
       - >-
         RUN set -eu;
+        test -s /usr/share/sddm/themes/breeze/Main.qml;
+        test -s "$(sed -n 's/^background=//p' /usr/share/sddm/themes/breeze/theme.conf)";
         for binary in plasmashell kwin_wayland dolphin konsole ark kwrite kcalc spectacle plasma-discover; do
         command -v "$binary" >/dev/null;
         done;

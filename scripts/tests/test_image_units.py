@@ -21,6 +21,15 @@ class UnitPolicy(unittest.TestCase):
         masked = ['rpm-ostree-countme.service', 'rpm-ostree-countme.timer',
                   'akmods-keygen@akmods-keygen.service', 'bootc-fetch-apply-updates.service',
                   'bootc-fetch-apply-updates.timer']
+        recipes = [ROOT / f'recipes/layers/shared/{name}.yml' for name in
+                   ('core-base', 'nvidia-base', 'workstation-common', 'workstation-cosmic')]
+        self.check_unit_states(recipes, enabled, disabled, masked)
+
+    def test_bootstrap_network_and_manual_updates(self):
+        self.check_unit_states([ROOT / 'recipes/bootstrap.yml'], ['NetworkManager.service', 'sshd.service'],
+                               [], ['bootc-fetch-apply-updates.service', 'bootc-fetch-apply-updates.timer'])
+
+    def check_unit_states(self, recipes, enabled, disabled, masked):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             units = root / 'usr/lib/systemd/system'
@@ -33,11 +42,12 @@ class UnitPolicy(unittest.TestCase):
                 else:
                     (units / name).write_text('[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n')
             systemctl = ['systemctl', '--root=' + directory]
-            subprocess.run([*systemctl, 'enable', *disabled], check=True, capture_output=True)
+            if disabled:
+                subprocess.run([*systemctl, 'enable', *disabled], check=True, capture_output=True)
             # Redirect the production script to a disposable root, never the host.
             (root / SCRIPT.name).write_text(SCRIPT.read_text().replace('--root=/', '--root=' + directory))
-            for layer in ('core-base', 'nvidia-base', 'workstation-common', 'workstation-cosmic'):
-                data = yaml.safe_load((ROOT / f'recipes/layers/shared/{layer}.yml').read_text())
+            for recipe in recipes:
+                data = yaml.safe_load(recipe.read_text())
                 command, = (s for m in data['modules'] for s in m.get('snippets', []) if SCRIPT.name in s)
                 self.assertTrue(command.startswith('RUN --mount='))
                 body = command.split(' ', 2)[2].replace('/tmp/files/scripts', directory)

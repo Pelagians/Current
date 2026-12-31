@@ -277,6 +277,9 @@ class Publication(unittest.TestCase):
         self.assertEqual(job['name'], '${{ matrix.role }} Images (${{ matrix.name }})')
         steps = job['steps']
         start = next(i for i, step in enumerate(steps) if step.get('id') == 'build')
+        verify, = (step for step in steps[:start] if step.get('name') == 'Verify pinned COSMIC repair bundle')
+        self.assertEqual(verify['if'], "${{ contains(matrix.name, '-cosmic') }}")
+        self.assertIn('cosign verify --key cosign.pub "$reference"', verify['run'])
         build, wait, retry, record, upload = steps[start:]
         self.assertEqual(build['uses'], 'blue-build/github-action@v1.15')
         self.assertEqual(build['with'], {
