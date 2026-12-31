@@ -278,7 +278,7 @@ class Publication(unittest.TestCase):
         steps = job['steps']
         start = next(i for i, step in enumerate(steps) if step.get('id') == 'build')
         build, wait, retry, record, upload = steps[start:]
-        self.assertEqual(build['uses'], 'blue-build/github-action@v1.14')
+        self.assertEqual(build['uses'], 'blue-build/github-action@v1.15')
         self.assertEqual(build['with'], {
             'recipe': '${{ steps.prepare.outputs.recipe }}', 'skip_checkout': True,
             'chunkah': True,
